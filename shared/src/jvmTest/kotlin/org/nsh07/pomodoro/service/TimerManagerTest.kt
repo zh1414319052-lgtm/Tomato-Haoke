@@ -90,9 +90,13 @@ class TimerManagerTest {
             while (stateRepository.timerState.value.totalTime != topic.focusTime) yield()
         }
         scheduledExpiry = null
-        return TimerManager(stateRepository, statRepository, { clock }, stateStore) {
-            scheduledExpiry = it
-        }.also { withTimeout(TIMEOUT.milliseconds) { it.awaitRestore() } }
+        return TimerManager(
+            stateRepository = stateRepository,
+            statRepository = statRepository,
+            currentTime = { clock },
+            stateStore = stateStore,
+            setExpiryAlarm = { scheduledExpiry = it }
+        ).also { withTimeout(TIMEOUT.milliseconds) { it.awaitRestore() } }
     }
 
     @Test

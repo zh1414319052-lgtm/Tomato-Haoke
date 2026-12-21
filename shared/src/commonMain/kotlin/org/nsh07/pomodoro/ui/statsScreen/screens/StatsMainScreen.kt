@@ -18,7 +18,9 @@
 package org.nsh07.pomodoro.ui.statsScreen.screens
 
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,18 +38,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -57,8 +61,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -86,9 +92,11 @@ import org.nsh07.pomodoro.ui.statsScreen.components.TimeLineChart
 import org.nsh07.pomodoro.ui.statsScreen.components.TopicBreakdownCard
 import org.nsh07.pomodoro.ui.statsScreen.components.TopicBreakdownPeriod
 import org.nsh07.pomodoro.ui.statsScreen.components.sharedBoundsReveal
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
+import org.nsh07.pomodoro.ui.theme.LocalDarkTheme
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.bottomListItemShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.cardShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.middleListItemShape
@@ -158,12 +166,17 @@ fun SharedTransitionScope.StatsMainScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val topBarTitleFont = LocalAppFonts.current.topBarTitle
     val topicsById = remember(topics) { topics.associateBy { it.id } }
+    val isDark = LocalDarkTheme.current
+    val ceramicSurface = CustomColors.ceramicSurface
+    val ceramicBorder = CustomColors.ceramicBorder
+    val shadowTint = CustomColors.ceramicShadowColor
 
     val widthExpanded = currentWindowAdaptiveInfoV2()
         .windowSizeClass
         .isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND)
 
     Scaffold(
+        containerColor = topBarColors.containerColor,
         topBar = {
             TopAppBar(
                 title = {
@@ -171,36 +184,55 @@ fun SharedTransitionScope.StatsMainScreen(
                         stringResource(Res.string.stats),
                         style = LocalTextStyle.current.copy(
                             fontFamily = topBarTitleFont,
-                            fontSize = 32.sp,
-                            lineHeight = 32.sp
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            color = colorScheme.onSurface
                         ),
                         modifier = Modifier
-                            .padding(top = contentPadding.calculateTopPadding())
-                            .padding(vertical = 14.dp)
+                            .padding(top = contentPadding.calculateTopPadding(), start = 4.dp)
+                            .padding(vertical = 12.dp)
                     )
                 },
                 actions = {
-                    IconButton(onClick = onOpenManualLog) {
-                        Icon(
-                            painter = painterResource(Res.drawable.add),
-                            contentDescription = stringResource(Res.string.manual_log_button)
-                        )
-                    }
-                    IconButton(onClick = onOpenShareCard) {
-                        Icon(
-                            painter = painterResource(Res.drawable.open_in_browser),
-                            contentDescription = stringResource(Res.string.share_card_title)
-                        )
-                    }
-                    IconButton(onClick = onExportCsv) {
-                        Icon(
-                            painter = painterResource(Res.drawable.backup),
-                            contentDescription = stringResource(Res.string.csv_export_action)
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .padding(top = contentPadding.calculateTopPadding(), end = 12.dp)
+                    ) {
+                        listOf(
+                            Triple(Res.drawable.add, Res.string.manual_log_button, onOpenManualLog),
+                            Triple(Res.drawable.open_in_browser, Res.string.share_card_title, onOpenShareCard),
+                            Triple(Res.drawable.backup, Res.string.csv_export_action, onExportCsv)
+                        ).forEach { (iconRes, descRes, action) ->
+                            Surface(
+                                onClick = action,
+                                shape = CircleShape,
+                                color = ceramicSurface,
+                                border = BorderStroke(1.dp, ceramicBorder),
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .shadow(
+                                        elevation = if (isDark) 2.dp else 5.dp,
+                                        shape = CircleShape,
+                                        ambientColor = shadowTint.copy(alpha = 0.14f),
+                                        spotColor = shadowTint.copy(alpha = 0.20f)
+                                    )
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(iconRes),
+                                        contentDescription = stringResource(descRes),
+                                        tint = colorScheme.primary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
                 subtitle = {},
-                titleHorizontalAlignment = Alignment.CenterHorizontally,
+                titleHorizontalAlignment = Alignment.Start,
                 scrollBehavior = scrollBehavior,
                 colors = topBarColors,
                 windowInsets = WindowInsets()
@@ -211,15 +243,27 @@ fun SharedTransitionScope.StatsMainScreen(
         val insets = mergePaddingValues(innerPadding, contentPadding)
         LazyColumn(
             contentPadding = insets,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .background(topBarColors.containerColor)
                 .padding(horizontal = 16.dp)
         ) {
-            item { Spacer(Modifier.height(10.dp)) }
+            item { Spacer(Modifier.height(6.dp)) }
 
             if (topics.size > 1) {
                 item {
+                    val chipColors = FilterChipDefaults.filterChipColors(
+                        containerColor = ceramicSurface,
+                        labelColor = colorScheme.onSurface,
+                        selectedContainerColor = colorScheme.primaryContainer,
+                        selectedLabelColor = colorScheme.primary
+                    )
+                    val chipBorder = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = false,
+                        borderColor = ceramicBorder,
+                        selectedBorderColor = Color.Transparent
+                    )
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -228,58 +272,78 @@ fun SharedTransitionScope.StatsMainScreen(
                             FilterChip(
                                 selected = selectedTopicId == null,
                                 onClick = { onSelectTopicFilter(null) },
-                                label = { Text(stringResource(Res.string.topic_filter_all)) }
+                                shape = CircleShape,
+                                colors = chipColors,
+                                border = if (selectedTopicId == null) null else chipBorder,
+                                label = {
+                                    Text(
+                                        stringResource(Res.string.topic_filter_all),
+                                        fontWeight = if (selectedTopicId == null) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
                             )
                         }
                         items(topics, key = { it.id }) { topic ->
                             val dotColor = topic.color.takeUnless { it == Color.White } ?: colorScheme.primary
+                            val sel = selectedTopicId == topic.id
                             FilterChip(
-                                selected = selectedTopicId == topic.id,
+                                selected = sel,
                                 onClick = {
-                                    onSelectTopicFilter(if (selectedTopicId == topic.id) null else topic.id)
+                                    onSelectTopicFilter(if (sel) null else topic.id)
                                 },
+                                shape = CircleShape,
+                                colors = chipColors,
+                                border = if (sel) null else chipBorder,
                                 leadingIcon = {
                                     Box(
                                         modifier = Modifier
-                                            .size(10.dp)
+                                            .size(9.dp)
                                             .clip(CircleShape)
                                             .background(dotColor)
                                     )
                                 },
-                                label = { Text(topic.name) }
+                                label = {
+                                    Text(
+                                        topic.name,
+                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
                             )
                         }
                     }
                 }
-                item { Spacer(Modifier.height(8.dp)) }
+                item { Spacer(Modifier.height(6.dp)) }
             }
 
             item {
                 Text(
                     stringResource(Res.string.today),
-                    style = typography.titleLarge,
+                    style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     fontFamily = topBarTitleFont,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
 
-            item { Spacer(Modifier.height(12.dp)) }
+            item { Spacer(Modifier.height(4.dp)) }
 
             item {
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         modifier = Modifier
                             .background(
                                 colorScheme.primaryContainer,
-                                shapes.largeIncreased
+                                RoundedCornerShape(20.dp)
                             )
                             .weight(1f)
                     ) {
-                        Column(Modifier.padding(16.dp)) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
                             Text(
                                 stringResource(Res.string.focus),
-                                style = typography.titleMedium,
-                                color = colorScheme.onPrimaryContainer
+                                style = typography.titleSmall,
+                                color = colorScheme.onSurfaceVariant
                             )
                             Text(
                                 remember(todayStat, hoursMinutesFormat) {
@@ -288,27 +352,29 @@ fun SharedTransitionScope.StatsMainScreen(
                                         hoursMinutesFormat
                                     )
                                 },
-                                style = typography.displaySmall,
-                                color = colorScheme.onPrimaryContainer,
+                                style = typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                                color = colorScheme.primary,
                                 maxLines = 1,
                                 autoSize = TextAutoSize.StepBased(maxFontSize = typography.displaySmall.fontSize)
                             )
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
                             .background(
                                 colorScheme.tertiaryContainer,
-                                shapes.largeIncreased
+                                RoundedCornerShape(20.dp)
                             )
                             .weight(1f)
                     ) {
-                        Column(Modifier.padding(16.dp)) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
                             Text(
                                 stringResource(Res.string.break_),
-                                style = typography.titleMedium,
-                                color = colorScheme.onTertiaryContainer
+                                style = typography.titleSmall,
+                                color = colorScheme.onSurfaceVariant
                             )
                             Text(
                                 remember(todayStat, hoursMinutesFormat) {
@@ -317,8 +383,8 @@ fun SharedTransitionScope.StatsMainScreen(
                                         hoursMinutesFormat
                                     )
                                 },
-                                style = typography.displaySmall,
-                                color = colorScheme.onTertiaryContainer,
+                                style = typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                                color = colorScheme.tertiary,
                                 maxLines = 1,
                                 autoSize = TextAutoSize.StepBased(maxFontSize = typography.displaySmall.fontSize)
                             )
@@ -372,6 +438,7 @@ fun SharedTransitionScope.StatsMainScreen(
                         )
                         .clip(topListItemShape)
                         .background(listItemColors.containerColor)
+                        .border(1.dp, ceramicBorder, topListItemShape)
                         .clickable { onNavigate(Screen.Stats.LastWeek) }
                         .padding(
                             start = 20.dp,
@@ -478,6 +545,7 @@ fun SharedTransitionScope.StatsMainScreen(
                         )
                         .clip(middleListItemShape)
                         .background(listItemColors.containerColor)
+                        .border(1.dp, ceramicBorder, middleListItemShape)
                         .clickable { onNavigate(Screen.Stats.LastMonth) }
                         .padding(
                             start = 20.dp,
@@ -586,6 +654,7 @@ fun SharedTransitionScope.StatsMainScreen(
                         )
                         .clip(bottomListItemShape)
                         .background(listItemColors.containerColor)
+                        .border(1.dp, ceramicBorder, bottomListItemShape)
                         .clickable { onNavigate(Screen.Stats.LastYear) }
                         .padding(
                             start = 20.dp,
@@ -686,6 +755,7 @@ fun SharedTransitionScope.StatsMainScreen(
                         .fillMaxWidth()
                         .clip(cardShape)
                         .background(listItemColors.containerColor)
+                        .border(1.dp, ceramicBorder, cardShape)
                         .padding(20.dp)
                 ) {
                     Text(

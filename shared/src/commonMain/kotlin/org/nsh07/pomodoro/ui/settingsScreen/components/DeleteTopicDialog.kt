@@ -17,6 +17,7 @@
 
 package org.nsh07.pomodoro.ui.settingsScreen.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.ui.performConfirm
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.cancel
@@ -81,8 +83,9 @@ fun DeleteTopicDialog(
                 .wrapContentWidth()
                 .wrapContentHeight(),
             shape = shapes.extraLarge,
-            color = colorScheme.surfaceContainerHigh,
-            tonalElevation = AlertDialogDefaults.TonalElevation
+            color = CustomColors.ceramicSurface,
+            border = BorderStroke(1.dp, CustomColors.ceramicBorder),
+            tonalElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Icon(

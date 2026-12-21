@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -21,7 +22,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,8 +36,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,22 +58,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
@@ -83,7 +85,6 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,11 +94,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterHorizontally
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -118,7 +124,9 @@ import org.nsh07.pomodoro.ui.performToggle
 import org.nsh07.pomodoro.ui.performVirtualKey
 import org.nsh07.pomodoro.ui.rememberRequestNotificationPermissionCallback
 import org.nsh07.pomodoro.ui.settingsScreen.screens.sampleTopics
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
+import org.nsh07.pomodoro.ui.theme.LocalDarkTheme
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerAction
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerMode
@@ -126,12 +134,11 @@ import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerState
 import org.nsh07.pomodoro.ui.topBarWindowInsets
 import org.nsh07.pomodoro.utils.androidSdkVersionAtLeast
 import tomato.shared.generated.resources.Res
-import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.ambient_sound_chip
 import tomato.shared.generated.resources.app_name
 import tomato.shared.generated.resources.app_name_plus
-import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.create_new_topic
+import tomato.shared.generated.resources.default_topic_display
 import tomato.shared.generated.resources.edit
 import tomato.shared.generated.resources.extend_five_min_short
 import tomato.shared.generated.resources.extend_timer_added
@@ -152,7 +159,6 @@ import tomato.shared.generated.resources.play_large
 import tomato.shared.generated.resources.restart
 import tomato.shared.generated.resources.restart_large
 import tomato.shared.generated.resources.short_break
-import tomato.shared.generated.resources.skip_next
 import tomato.shared.generated.resources.skip_next_large
 import tomato.shared.generated.resources.skip_to_next
 import tomato.shared.generated.resources.timer_reset_message
@@ -187,31 +193,35 @@ fun SharedTransitionScope.TimerMainPane(
     onFinishEarlyWithNote: () -> Unit = {}
 ) {
     val isPlus = LocalIsPlus.current
-
+    val isDark = LocalDarkTheme.current
     val motionScheme = motionScheme
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val colorScheme = colorScheme
+    val ceramicSurface = CustomColors.ceramicSurface
+    val ceramicBorder = CustomColors.ceramicBorder
+    val shadowTint = CustomColors.ceramicShadowColor
+    val apricotAccent = CustomColors.apricotAccent
 
     val timerResetSettingsInfo = stringResource(Res.string.timer_settings_reset_info)
 
     val fraction by animateFloatAsState(
         targetValue = if (timerState.timerMode == TimerMode.FOCUS) 1f else 0f,
-        animationSpec = motionScheme.slowEffectsSpec()
+        animationSpec = tween(360)
     )
 
-    val color = lerp(colorScheme.tertiary, colorScheme.primary, fraction)
-    val onColor = lerp(colorScheme.onTertiary, colorScheme.onPrimary, fraction)
-    val colorContainer =
-        lerp(colorScheme.tertiaryContainer, colorScheme.secondaryContainer, fraction)
-    val onColorContainer =
-        lerp(colorScheme.onTertiaryContainer, colorScheme.onSecondaryContainer, fraction)
+    val activeAccent = lerp(colorScheme.tertiary, colorScheme.primary, fraction)
+    val onActiveAccent = lerp(colorScheme.onTertiary, colorScheme.onPrimary, fraction)
+    val softAccentContainer =
+        lerp(colorScheme.tertiaryContainer, colorScheme.primaryContainer, fraction)
+    val onSoftAccentContainer =
+        lerp(colorScheme.onTertiaryContainer, colorScheme.primary, fraction)
 
     val clockFontSize by animateFloatAsState(
         targetValue = if (!timerState.infiniteFocus) {
-            if (timerState.timeStr.length < 6) 72f else 64f
+            if (timerState.timeStr.length < 6) 58f else 48f
         } else {
-            if (timerState.timeStr.length < 6) 100f else 88f
+            if (timerState.timeStr.length < 6) 68f else 56f
         },
         animationSpec = motionScheme.defaultSpatialSpec()
     )
@@ -221,153 +231,192 @@ fun SharedTransitionScope.TimerMainPane(
         .isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND)
 
     val requestNotificationPermissionCallback = rememberRequestNotificationPermissionCallback()
-
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val defaultTopicDisplay = stringResource(Res.string.default_topic_display)
+    val resolvedCurrentTopicName = if (
+        currentTopic.id == Topic.DEFAULT_TOPIC_ID &&
+        currentTopic.name.equals("Default", ignoreCase = true)
+    ) {
+        defaultTopicDisplay
+    } else {
+        currentTopic.name
+    }
+
     Scaffold(
+        containerColor = colorScheme.background,
         topBar = {
             TopAppBar(
                 windowInsets = topBarWindowInsets(),
+                navigationIcon = {
+                    // Symmetric counterweight to the 42dp + 12dp trailing topic button so title & pill stay dead-center
+                    Spacer(Modifier.width(54.dp))
+                },
                 title = {
                     AnimatedContent(
-                        if (!timerState.showBrandTitle) timerState.timerMode else TimerMode.BRAND,
+                        targetState = if (!timerState.showBrandTitle) timerState.timerMode else TimerMode.BRAND,
                         transitionSpec = {
-                            slideInVertically(
-                                animationSpec = motionScheme.defaultSpatialSpec(),
-                                initialOffsetY = { (-it * 1.25).toInt() }
-                            ).togetherWith(
+                            (slideInVertically(
+                                animationSpec = tween(220),
+                                initialOffsetY = { (-it * 0.6f).toInt() }
+                            ) + fadeIn(tween(220))).togetherWith(
                                 slideOutVertically(
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
-                                    targetOffsetY = { (it * 1.25).toInt() }
-                                )
+                                    animationSpec = tween(180),
+                                    targetOffsetY = { (it * 0.6f).toInt() }
+                                ) + fadeOut(tween(180))
                             )
                         },
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxWidth(.9f)
-                    ) {
-                        when (it) {
-                            TimerMode.BRAND ->
-                                Text(
-                                    if (!isPlus) stringResource(Res.string.app_name)
-                                    else stringResource(Res.string.app_name_plus),
-                                    style = TextStyle(
-                                        fontFamily = LocalAppFonts.current.topBarTitle,
-                                        fontSize = 32.sp,
-                                        lineHeight = 32.sp,
-                                        color = colorScheme.error
-                                    ),
-                                    textAlign = TextAlign.Center
-                                )
-
-                            TimerMode.FOCUS ->
-                                AnimatedContent(timerState.infiniteFocus) { inf ->
-                                    Text(
-                                        if (inf) stringResource(Res.string.infinite_focus)
-                                        else stringResource(Res.string.focus),
-                                        style = TextStyle(
-                                            fontFamily = LocalAppFonts.current.topBarTitle,
-                                            fontSize = 32.sp,
-                                            lineHeight = 32.sp,
-                                            color = color
-                                        ),
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-
-                            TimerMode.SHORT_BREAK -> Text(
-                                stringResource(Res.string.short_break),
-                                style = TextStyle(
-                                    fontFamily = LocalAppFonts.current.topBarTitle,
-                                    fontSize = 32.sp,
-                                    lineHeight = 32.sp,
-                                    color = color
-                                ),
-                                textAlign = TextAlign.Center
-                            )
-
-                            TimerMode.LONG_BREAK -> Text(
-                                stringResource(Res.string.long_break),
-                                style = TextStyle(
-                                    fontFamily = LocalAppFonts.current.topBarTitle,
-                                    fontSize = 32.sp,
-                                    lineHeight = 32.sp,
-                                    color = colorScheme.tertiary
-                                ),
-                                textAlign = TextAlign.Center
-                            )
+                        modifier = Modifier.fillMaxWidth(0.92f)
+                    ) { mode ->
+                        val titleText = when (mode) {
+                            TimerMode.BRAND -> if (!isPlus) stringResource(Res.string.app_name)
+                            else stringResource(Res.string.app_name_plus)
+                            TimerMode.FOCUS -> if (timerState.infiniteFocus) stringResource(Res.string.infinite_focus)
+                            else stringResource(Res.string.focus)
+                            TimerMode.SHORT_BREAK -> stringResource(Res.string.short_break)
+                            TimerMode.LONG_BREAK -> stringResource(Res.string.long_break)
                         }
+                        val titleColor = when (mode) {
+                            TimerMode.SHORT_BREAK, TimerMode.LONG_BREAK -> colorScheme.tertiary
+                            else -> colorScheme.onSurface
+                        }
+                        Text(
+                            text = titleText,
+                            style = TextStyle(
+                                fontFamily = LocalAppFonts.current.topBarTitle,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (mode == TimerMode.BRAND && titleText.length > 6) 24.sp else 28.sp,
+                                lineHeight = 34.sp,
+                                color = titleColor
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 },
                 subtitle = {
-                    AnimatedContent(currentTopic.name) {
-                        Text(it)
+                    // Style D soft eucalyptus topic capsule directly below title
+                    Surface(
+                        color = softAccentContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        AnimatedContent(
+                            targetState = resolvedCurrentTopicName,
+                            transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) }
+                        ) { topicName ->
+                            Text(
+                                text = topicName,
+                                style = typography.labelMedium.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = onSoftAccentContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 },
                 actions = {
                     var expanded by remember { mutableStateOf(false) }
-
                     val canSwitchTopic = !timerState.sessionActive
                     val topicItemColors = MenuDefaults.selectableItemColors()
 
-                    FilledTonalIconToggleButton(
-                        checked = expanded,
-                        onCheckedChange = { expanded = it },
-                        shapes = IconButtonDefaults.toggleableShapes()
-                    ) { Icon(painterResource(Res.drawable.label), null) }
-
-                    DropdownMenuPopup(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false }
-                    ) {
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
-                            topics.fastForEachIndexed { index, topic ->
-                                DropdownMenuItem(
-                                    checked = topic.id == currentTopic.id,
-                                    onCheckedChange = {
-                                        expanded = false
-                                        if (canSwitchTopic) onAction(TimerAction.SetTopic(topic))
-                                    },
-                                    text = { Text(topic.name) },
-                                    colors = topicItemColors,
-                                    shapes = MenuDefaults.itemShape(index, topics.size),
-                                    enabled = canSwitchTopic
+                    Box(modifier = Modifier.padding(end = 12.dp)) {
+                        Surface(
+                            onClick = { expanded = !expanded },
+                            shape = CircleShape,
+                            color = ceramicSurface,
+                            border = BorderStroke(1.dp, ceramicBorder),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .shadow(
+                                    elevation = if (isDark) 2.dp else 6.dp,
+                                    shape = CircleShape,
+                                    ambientColor = shadowTint.copy(alpha = 0.16f),
+                                    spotColor = shadowTint.copy(alpha = 0.22f)
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.label),
+                                    contentDescription = stringResource(Res.string.topic_settings),
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
 
-                        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
-                            DropdownMenuItem(
-                                onClick = {
-                                    expanded = false
-                                    onAddTopic()
-                                },
-                                text = { Text(stringResource(Res.string.create_new_topic)) },
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(Res.drawable.new_label),
-                                        null
+                        DropdownMenuPopup(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false }
+                        ) {
+                            DropdownMenuGroup(
+                                shapes = MenuDefaults.groupShape(0, 2),
+                                containerColor = ceramicSurface
+                            ) {
+                                topics.fastForEachIndexed { index, topic ->
+                                    val menuTopicName = if (
+                                        topic.id == Topic.DEFAULT_TOPIC_ID &&
+                                        topic.name.equals("Default", ignoreCase = true)
+                                    ) defaultTopicDisplay else topic.name
+                                    DropdownMenuItem(
+                                        checked = topic.id == currentTopic.id,
+                                        onCheckedChange = {
+                                            expanded = false
+                                            if (canSwitchTopic) onAction(TimerAction.SetTopic(topic))
+                                        },
+                                        text = { Text(menuTopicName) },
+                                        colors = topicItemColors,
+                                        shapes = MenuDefaults.itemShape(index, topics.size),
+                                        enabled = canSwitchTopic
                                     )
-                                },
-                                shape = MenuDefaults.leadingItemShape
-                            )
+                                }
+                            }
 
-                            DropdownMenuItem(
-                                onClick = {
-                                    expanded = false
-                                    onOpenTopicSettings()
-                                },
-                                text = { Text(stringResource(Res.string.topic_settings)) },
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(Res.drawable.goto_settings),
-                                        null
-                                    )
-                                },
-                                shape = MenuDefaults.trailingItemShape
-                            )
+                            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+
+                            DropdownMenuGroup(
+                                shapes = MenuDefaults.groupShape(1, 2),
+                                containerColor = ceramicSurface
+                            ) {
+                                DropdownMenuItem(
+                                    onClick = {
+                                        expanded = false
+                                        onAddTopic()
+                                    },
+                                    text = { Text(stringResource(Res.string.create_new_topic)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(Res.drawable.new_label),
+                                            null,
+                                            tint = colorScheme.primary
+                                        )
+                                    },
+                                    shape = MenuDefaults.leadingItemShape
+                                )
+
+                                DropdownMenuItem(
+                                    onClick = {
+                                        expanded = false
+                                        onOpenTopicSettings()
+                                    },
+                                    text = { Text(stringResource(Res.string.topic_settings)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painterResource(Res.drawable.goto_settings),
+                                            null,
+                                            tint = colorScheme.primary
+                                        )
+                                    },
+                                    shape = MenuDefaults.trailingItemShape
+                                )
+                            }
                         }
                     }
                 },
@@ -385,367 +434,366 @@ fun SharedTransitionScope.TimerMainPane(
             val availableHeight = (maxHeight - innerPadding.calculateTopPadding() - innerPadding.calculateBottomPadding())
                 .coerceAtLeast(180.dp)
             val dialSize = if (compactLandscape) {
-                minOf(240.dp, availableHeight - 24.dp, maxWidth * 0.42f).coerceAtLeast(160.dp)
+                minOf(228.dp, availableHeight - 20.dp, maxWidth * 0.40f).coerceAtLeast(164.dp)
             } else {
-                350.dp
+                minOf(286.dp, maxWidth - 68.dp)
             }
-            val controlHeight = if (compactLandscape) 72.dp else 96.dp
-            val playButtonWidth = if (compactLandscape) 104.dp else 128.dp
-            val resetButtonSize = if (compactLandscape) 72.dp else 96.dp
-            val skipButtonWidth = if (compactLandscape) 56.dp else 64.dp
-            val strokeDp = if (compactLandscape) 12.dp else 16.dp
+            val strokeDp = if (compactLandscape) 11.dp else 14.dp
+
+            val focusToolsRow: @Composable () -> Unit = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                ) {
+                    // Elevated ceramic Today's Task pill
+                    Surface(
+                        onClick = onOpenTasksSheet,
+                        shape = CircleShape,
+                        color = ceramicSurface,
+                        border = BorderStroke(1.dp, ceramicBorder),
+                        modifier = Modifier
+                            .height(38.dp)
+                            .shadow(
+                                elevation = if (isDark) 2.dp else 6.dp,
+                                shape = CircleShape,
+                                ambientColor = shadowTint.copy(alpha = 0.14f),
+                                spotColor = shadowTint.copy(alpha = 0.18f)
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.edit),
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = activeTaskTitle.ifBlank { stringResource(Res.string.today_task_bind_chip) },
+                                style = typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (activeTaskTitle.isNotBlank()) FontWeight.Medium else FontWeight.Normal
+                                ),
+                                color = if (activeTaskTitle.isNotBlank()) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 168.dp)
+                            )
+                        }
+                    }
+
+                    // Ambient Soundscape pill (soft eucalyptus + terracotta soundwave bars when active)
+                    val soundActive = ambientSound != AmbientSoundType.NONE
+                    Surface(
+                        onClick = onOpenAmbientSheet,
+                        shape = CircleShape,
+                        color = if (soundActive) colorScheme.primaryContainer else ceramicSurface,
+                        border = if (soundActive) null else BorderStroke(1.dp, ceramicBorder),
+                        modifier = Modifier
+                            .height(38.dp)
+                            .then(
+                                if (!soundActive && !isDark) {
+                                    Modifier.shadow(
+                                        elevation = 4.dp,
+                                        shape = CircleShape,
+                                        ambientColor = shadowTint.copy(alpha = 0.12f),
+                                        spotColor = shadowTint.copy(alpha = 0.16f)
+                                    )
+                                } else Modifier
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
+                            if (soundActive) {
+                                SoundwaveBarsIcon(
+                                    color = apricotAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(Res.drawable.music_note),
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = if (soundActive) {
+                                    stringResource(ambientSound.labelRes())
+                                } else {
+                                    stringResource(Res.string.ambient_sound_chip)
+                                },
+                                style = typography.labelMedium.copy(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (soundActive) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (soundActive) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
 
             val dialContent: @Composable () -> Unit = {
+                // Style D elevated ceramic-white circular timer disc with diffused sage shadow
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .widthIn(max = dialSize)
-                        .aspectRatio(1f),
+                        .size(dialSize)
+                        .shadow(
+                            elevation = if (isDark) 6.dp else 18.dp,
+                            shape = CircleShape,
+                            ambientColor = shadowTint.copy(alpha = 0.22f),
+                            spotColor = shadowTint.copy(alpha = 0.26f)
+                        )
+                        .clip(CircleShape)
+                        .background(ceramicSurface)
                 ) {
-                    AnimatedVisibility(
-                        !timerState.infiniteFocus,
-                        enter = fadeIn(motionScheme.defaultEffectsSpec()) +
-                                scaleIn(motionScheme.defaultSpatialSpec(), 4f),
-                        exit = fadeOut(motionScheme.defaultEffectsSpec()) +
-                                scaleOut(motionScheme.defaultSpatialSpec(), 4f)
+                    Surface(
+                        color = ceramicSurface,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, ceramicBorder),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        TimerProgressIndicator(
-                            timerState = timerState,
-                            progress = progress,
-                            color = color,
-                            trackColor = colorContainer,
-                            modifier = Modifier
-                                .fillMaxWidth(0.9f)
-                                .aspectRatio(1f),
-                            strokeWidth = strokeDp,
-                            gapSize = 8.dp,
-                            wavelength = 60.dp,
-                        )
-                    }
-                    var expanded by remember { mutableStateOf(timerState.showBrandTitle) }
-                    Column(
-                        horizontalAlignment = CenterHorizontally,
-                        modifier = Modifier
-                            .clip(shapes.largeIncreased)
-                            .combinedClickable(
-                                hapticFeedbackEnabled = false,
-                                onClick = { expanded = !expanded },
-                                onLongClick = {
-                                    if (!timerState.timerRunning) {
-                                        haptic.performLongPress()
-                                        onAction(
-                                            TimerAction.SetInfiniteFocus(
-                                                !timerState.infiniteFocus
-                                            )
-                                        )
-                                    } else {
-                                        // Infinite focus cannot be toggled mid-session
-                                        haptic.performReject()
-                                        scope.launch {
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            snackbarHostState.showSnackbar(
-                                                timerResetSettingsInfo,
-                                                duration = SnackbarDuration.Short
-                                            )
-                                        }
-                                    }
-                                }
-                            )
-                    ) {
-                        LaunchedEffect(timerState.showBrandTitle) {
-                            expanded = timerState.showBrandTitle
-                        }
-                        val effectiveMaxClockSp = if (compactLandscape) {
-                            (clockFontSize * 0.72f).sp
-                        } else {
-                            clockFontSize.sp
-                        }
-                        Text(
-                            text = timerState.timeStr,
-                            style = TextStyle(
-                                fontFamily = typography.bodyLarge.fontFamily,
-                                fontSize = effectiveMaxClockSp,
-                                letterSpacing = (-2.6).sp,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            autoSize = TextAutoSize.StepBased(
-                                maxFontSize = effectiveMaxClockSp
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .sharedBounds(
-                                    sharedContentState = this@TimerMainPane.rememberSharedContentState(
-                                        "clock"
-                                    ),
-                                    animatedVisibilityScope = LocalNavAnimatedContentScope.current
-                                )
-                        )
-                        AnimatedVisibility(
-                            expanded,
-                            enter = fadeIn(motionScheme.defaultEffectsSpec()) +
-                                    expandVertically(motionScheme.defaultSpatialSpec()),
-                            exit = fadeOut(motionScheme.defaultEffectsSpec()) +
-                                    shrinkVertically(motionScheme.defaultSpatialSpec())
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
                         ) {
-                            Text(
-                                stringResource(
-                                    Res.string.timer_session_count,
-                                    timerState.currentFocusCount,
-                                    timerState.totalFocusCount
-                                ),
-                                fontFamily = typography.bodyLarge.fontFamily,
-                                style = typography.titleLarge,
-                                color = colorScheme.outline
-                            )
+                            AnimatedVisibility(
+                                visible = !timerState.infiniteFocus,
+                                enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                                        scaleIn(motionScheme.defaultSpatialSpec(), 0.92f),
+                                exit = fadeOut(motionScheme.defaultEffectsSpec()) +
+                                        scaleOut(motionScheme.defaultSpatialSpec(), 0.92f)
+                            ) {
+                                TimerProgressIndicator(
+                                    timerState = timerState,
+                                    progress = progress,
+                                    color = activeAccent,
+                                    trackColor = colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp)
+                                        .aspectRatio(1f),
+                                    strokeWidth = strokeDp,
+                                    gapSize = 6.dp,
+                                    wavelength = 56.dp
+                                )
+                            }
+
+                            var showRoundCount by remember { mutableStateOf(true) }
+                            Column(
+                                horizontalAlignment = CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.72f)
+                                    .clip(shapes.extraLarge)
+                                    .combinedClickable(
+                                        hapticFeedbackEnabled = false,
+                                        onClick = { showRoundCount = !showRoundCount },
+                                        onLongClick = {
+                                            if (!timerState.timerRunning) {
+                                                haptic.performLongPress()
+                                                onAction(
+                                                    TimerAction.SetInfiniteFocus(!timerState.infiniteFocus)
+                                                )
+                                            } else {
+                                                haptic.performReject()
+                                                scope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    snackbarHostState.showSnackbar(
+                                                        timerResetSettingsInfo,
+                                                        duration = SnackbarDuration.Short
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    )
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                val effectiveMaxClockSp = if (compactLandscape) {
+                                    (clockFontSize * 0.78f).sp
+                                } else {
+                                    clockFontSize.sp
+                                }
+                                Text(
+                                    text = timerState.timeStr,
+                                    style = TextStyle(
+                                        fontFamily = typography.displayLarge.fontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = effectiveMaxClockSp,
+                                        letterSpacing = (-1.8).sp,
+                                        fontFeatureSettings = "tnum",
+                                        color = colorScheme.onSurface
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    autoSize = TextAutoSize.StepBased(
+                                        maxFontSize = effectiveMaxClockSp
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .sharedBounds(
+                                            sharedContentState = this@TimerMainPane.rememberSharedContentState("clock"),
+                                            animatedVisibilityScope = LocalNavAnimatedContentScope.current
+                                        )
+                                )
+                                AnimatedVisibility(
+                                    visible = showRoundCount && !timerState.infiniteFocus,
+                                    enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                                    exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            Res.string.timer_session_count,
+                                            timerState.currentFocusCount,
+                                            timerState.totalFocusCount
+                                        ),
+                                        style = typography.bodyMedium.copy(
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
             val controlsContent: @Composable () -> Unit = {
-                val interactionSources =
-                    remember { List(3) { MutableInteractionSource() } }
-                ButtonGroup(
-                    overflowIndicator = { state ->
-                        ButtonGroupDefaults.OverflowIndicator(
-                            state,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                            modifier = Modifier.size(skipButtonWidth, controlHeight)
-                        )
-                    },
-                    modifier = Modifier.padding(if (compactLandscape) 8.dp else 16.dp)
+                val timerResetMessage = stringResource(Res.string.timer_reset_message)
+                val undo = stringResource(Res.string.undo)
+
+                val playInteraction = remember { MutableInteractionSource() }
+                val playPressed by playInteraction.collectIsPressedAsState()
+                val playScale by animateFloatAsState(
+                    targetValue = if (playPressed) 0.96f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+                val playCornerRadius by animateDpAsState(
+                    targetValue = if (timerState.timerRunning) 28.dp else 22.dp,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f)
+                )
+
+                val btnHeight = if (compactLandscape) 50.dp else 56.dp
+                val sideSize = if (compactLandscape) 50.dp else 56.dp
+                val centerWidth = if (compactLandscape) 104.dp else 118.dp
+
+                // Exact Style D symmetrical triad: Reset (left) · Pause/Play (center) · Skip (right)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(vertical = if (compactLandscape) 6.dp else 14.dp)
                 ) {
-                    customItem(
-                        {
-                            FilledIconToggleButton(
-                                onCheckedChange = { checked ->
-                                    onAction(TimerAction.ToggleTimer)
-
-                                    haptic.performToggle(checked)
-
-                                    if (androidSdkVersionAtLeast(33) && checked) {
-                                        requestNotificationPermissionCallback()
-                                    }
-                                },
-                                checked = timerState.timerRunning,
-                                colors = IconButtonDefaults.filledIconToggleButtonColors(
-                                    checkedContainerColor = color,
-                                    checkedContentColor = onColor
-                                ),
-                                shapes = IconButtonDefaults.toggleableShapes(
-                                    checkedShape = shapes.extraLarge
-                                ),
-                                interactionSource = interactionSources[0],
-                                modifier = Modifier
-                                    .size(width = playButtonWidth, height = controlHeight)
-                                    .animateWidth(interactionSources[0])
-                            ) {
-                                if (timerState.timerRunning) {
-                                    Icon(
-                                        painterResource(Res.drawable.pause_large),
-                                        contentDescription = stringResource(Res.string.pause),
-                                        modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        painterResource(Res.drawable.play_large),
-                                        contentDescription = stringResource(Res.string.play),
-                                        modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
-                                    )
+                    // Left: Soft eucalyptus squircle Reset button
+                    Surface(
+                        onClick = {
+                            onAction(TimerAction.ResetTimer)
+                            haptic.performVirtualKey()
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    timerResetMessage,
+                                    actionLabel = undo,
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    onAction(TimerAction.UndoReset)
                                 }
                             }
                         },
-                        { state ->
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    if (timerState.timerRunning) {
-                                        Icon(
-                                            painterResource(Res.drawable.pause),
-                                            contentDescription = stringResource(Res.string.pause)
-                                        )
-                                    } else {
-                                        Icon(
-                                            painterResource(Res.drawable.play),
-                                            contentDescription = stringResource(Res.string.play)
-                                        )
-                                    }
-                                },
-                                text = {
-                                    Text(
-                                        if (timerState.timerRunning) stringResource(
-                                            Res.string.pause
-                                        ) else stringResource(
-                                            Res.string.play
-                                        )
-                                    )
-                                },
-                                onClick = {
-                                    onAction(TimerAction.ToggleTimer)
-                                    state.dismiss()
-                                }
-                            )
-                        }
-                    )
-
-                    customItem(
-                        {
-                            val timerResetMessage =
-                                stringResource(Res.string.timer_reset_message)
-                            val undo = stringResource(Res.string.undo)
-
-                            FilledTonalIconButton(
-                                onClick = {
-                                    onAction(TimerAction.ResetTimer)
-                                    haptic.performVirtualKey()
-
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        val result = snackbarHostState.showSnackbar(
-                                            timerResetMessage,
-                                            actionLabel = undo,
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Long
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) {
-                                            onAction(TimerAction.UndoReset)
-                                        }
-                                    }
-                                },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = colorContainer,
-                                    contentColor = onColorContainer
-                                ),
-                                shapes = IconButtonDefaults.shapes(),
-                                interactionSource = interactionSources[1],
-                                modifier = Modifier
-                                    .size(resetButtonSize)
-                                    .animateWidth(interactionSources[1])
-                            ) {
-                                Icon(
-                                    painterResource(Res.drawable.restart_large),
-                                    contentDescription = stringResource(Res.string.restart),
-                                    modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
-                                )
-                            }
-                        },
-                        { state ->
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(Res.drawable.restart),
-                                        stringResource(Res.string.restart)
-                                    )
-                                },
-                                text = { Text(stringResource(Res.string.restart)) },
-                                onClick = {
-                                    onAction(TimerAction.ResetTimer)
-                                    state.dismiss()
-                                }
-                            )
-                        }
-                    )
-
-                    customItem(
-                        {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    onAction(TimerAction.SkipTimer(fromButton = true))
-                                    haptic.performVirtualKey()
-                                },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = colorContainer,
-                                    contentColor = onColorContainer
-                                ),
-                                shapes = IconButtonDefaults.shapes(),
-                                interactionSource = interactionSources[2],
-                                modifier = Modifier
-                                    .size(skipButtonWidth, controlHeight)
-                                    .animateWidth(interactionSources[2])
-                            ) {
-                                Icon(
-                                    painterResource(Res.drawable.skip_next_large),
-                                    contentDescription = stringResource(Res.string.skip_to_next),
-                                    modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
-                                )
-                            }
-                        },
-                        { state ->
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(Res.drawable.skip_next),
-                                        stringResource(Res.string.skip_to_next)
-                                    )
-                                },
-                                text = { Text(stringResource(Res.string.skip_to_next)) },
-                                onClick = {
-                                    onAction(TimerAction.SkipTimer(fromButton = true))
-                                    state.dismiss()
-                                }
-                            )
-                        }
-                    )
-                }
-            }
-
-            val upNextContent: @Composable () -> Unit = {
-                Column(horizontalAlignment = CenterHorizontally) {
-                    Text(
-                        stringResource(Res.string.up_next),
-                        style = typography.titleSmall
-                    )
-                    AnimatedContent(
-                        timerState.nextTimeStr,
-                        transitionSpec = {
-                            slideInVertically(
-                                animationSpec = motionScheme.defaultSpatialSpec(),
-                                initialOffsetY = { (-it * 1.25).toInt() }
-                            ).togetherWith(
-                                slideOutVertically(
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
-                                    targetOffsetY = { (it * 1.25).toInt() }
-                                )
-                            )
-                        }
+                        shape = RoundedCornerShape(18.dp),
+                        color = softAccentContainer,
+                        modifier = Modifier.size(sideSize)
                     ) {
-                        Text(
-                            it,
-                            style = TextStyle(
-                                fontFamily = typography.bodyLarge.fontFamily,
-                                fontSize = 22.sp,
-                                lineHeight = 28.sp,
-                                color = if (timerState.nextTimerMode == TimerMode.FOCUS) colorScheme.primary else colorScheme.tertiary,
-                                textAlign = TextAlign.Center
-                            ),
-                            modifier = Modifier.width(200.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(Res.drawable.restart_large),
+                                contentDescription = stringResource(Res.string.restart),
+                                tint = onSoftAccentContainer,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     }
-                    AnimatedContent(
-                        timerState.nextTimerMode,
-                        transitionSpec = {
-                            slideInVertically(
-                                animationSpec = motionScheme.defaultSpatialSpec(),
-                                initialOffsetY = { (-it * 1.25).toInt() }
-                            ).togetherWith(
-                                slideOutVertically(
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
-                                    targetOffsetY = { (it * 1.25).toInt() }
+
+                    // Center: Plump botanical pine pill Play/Pause button with tactile spring
+                    Surface(
+                        onClick = {
+                            val nextRunning = !timerState.timerRunning
+                            onAction(TimerAction.ToggleTimer)
+                            haptic.performToggle(nextRunning)
+                            if (androidSdkVersionAtLeast(33) && nextRunning) {
+                                requestNotificationPermissionCallback()
+                            }
+                        },
+                        interactionSource = playInteraction,
+                        shape = RoundedCornerShape(playCornerRadius),
+                        color = activeAccent,
+                        modifier = Modifier
+                            .size(width = centerWidth, height = btnHeight)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
+                            .shadow(
+                                elevation = if (isDark) 4.dp else 10.dp,
+                                shape = RoundedCornerShape(playCornerRadius),
+                                ambientColor = activeAccent.copy(alpha = 0.35f),
+                                spotColor = activeAccent.copy(alpha = 0.42f)
+                            )
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            AnimatedContent(
+                                targetState = timerState.timerRunning,
+                                transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(120))) }
+                            ) { running ->
+                                Icon(
+                                    painter = painterResource(
+                                        if (running) Res.drawable.pause_large else Res.drawable.play_large
+                                    ),
+                                    contentDescription = stringResource(
+                                        if (running) Res.string.pause else Res.string.play
+                                    ),
+                                    tint = onActiveAccent,
+                                    modifier = Modifier.size(28.dp)
                                 )
+                            }
+                        }
+                    }
+
+                    // Right: Soft eucalyptus squircle Skip button
+                    Surface(
+                        onClick = {
+                            onAction(TimerAction.SkipTimer(fromButton = true))
+                            haptic.performVirtualKey()
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        color = softAccentContainer,
+                        modifier = Modifier.size(sideSize)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(Res.drawable.skip_next_large),
+                                contentDescription = stringResource(Res.string.skip_to_next),
+                                tint = onSoftAccentContainer,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
-                    ) {
-                        Text(
-                            when (it) {
-                                TimerMode.FOCUS -> stringResource(Res.string.focus)
-                                TimerMode.SHORT_BREAK -> stringResource(Res.string.short_break)
-                                else -> stringResource(Res.string.long_break)
-                            },
-                            style = typography.titleMediumEmphasized,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.width(200.dp)
-                        )
                     }
                 }
             }
@@ -753,120 +801,159 @@ fun SharedTransitionScope.TimerMainPane(
             val extendAddedMsg = stringResource(Res.string.extend_timer_added)
             val finishSavedMsg = stringResource(Res.string.finish_early_saved)
 
-            val focusToolsRow: @Composable () -> Unit = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                ) {
-                    InputChip(
-                        selected = activeTaskTitle.isNotBlank(),
-                        onClick = onOpenTasksSheet,
-                        label = {
-                            Text(
-                                text = activeTaskTitle.ifBlank { stringResource(Res.string.today_task_bind_chip) },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 156.dp)
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(Res.drawable.edit),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    )
-
-                    InputChip(
-                        selected = ambientSound != AmbientSoundType.NONE,
-                        onClick = onOpenAmbientSheet,
-                        label = {
-                            Text(
-                                text = if (ambientSound == AmbientSoundType.NONE) {
-                                    stringResource(Res.string.ambient_sound_chip)
-                                } else {
-                                    stringResource(ambientSound.labelRes())
-                                },
-                                maxLines = 1
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(Res.drawable.music_note),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    )
-                }
-            }
-
             val focusQuickActionsRow: @Composable () -> Unit = {
                 val showExtend = timerState.timerMode == TimerMode.FOCUS && !timerState.infiniteFocus
                 val showFinishEarly = timerState.timerMode == TimerMode.FOCUS && timerState.sessionActive
-                if (showExtend || showFinishEarly || flipToFocusEnabled) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                AnimatedVisibility(
+                    visible = showExtend || showFinishEarly || flipToFocusEnabled,
+                    enter = fadeIn(tween(220)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(160)) + shrinkVertically(tween(160))
+                ) {
+                    Column(
+                        horizontalAlignment = CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (showExtend) {
-                            AssistChip(
-                                onClick = {
-                                    haptic.performVirtualKey()
-                                    onAction(TimerAction.ExtendTimer(5 * 60 * 1000L))
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar(
-                                            extendAddedMsg,
-                                            duration = SnackbarDuration.Short
-                                        )
+                        if (showExtend || showFinishEarly) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp, CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 20.dp)
+                            ) {
+                                if (showExtend) {
+                                    Surface(
+                                        onClick = {
+                                            haptic.performVirtualKey()
+                                            onAction(TimerAction.ExtendTimer(5 * 60 * 1000L))
+                                            scope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(
+                                                    extendAddedMsg,
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        color = ceramicSurface,
+                                        border = BorderStroke(1.dp, ceramicBorder),
+                                        modifier = Modifier.height(38.dp)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 20.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(Res.string.extend_five_min_short),
+                                                style = typography.labelLarge.copy(
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = colorScheme.onSurface
+                                            )
+                                        }
                                     }
-                                },
-                                label = { Text(stringResource(Res.string.extend_five_min_short)) },
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(Res.drawable.add),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(AssistChipDefaults.IconSize)
-                                    )
                                 }
-                            )
-                        }
 
-                        if (showFinishEarly) {
-                            AssistChip(
-                                onClick = {
-                                    haptic.performVirtualKey()
-                                    onAction(TimerAction.FinishFocusEarly)
-                                    onFinishEarlyWithNote()
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar(
-                                            finishSavedMsg,
-                                            duration = SnackbarDuration.Short
-                                        )
+                                if (showFinishEarly) {
+                                    Surface(
+                                        onClick = {
+                                            haptic.performVirtualKey()
+                                            onAction(TimerAction.FinishFocusEarly)
+                                            onFinishEarlyWithNote()
+                                            scope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(
+                                                    finishSavedMsg,
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        color = ceramicSurface,
+                                        border = BorderStroke(1.dp, ceramicBorder),
+                                        modifier = Modifier.height(38.dp)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 20.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(Res.string.finish_early),
+                                                style = typography.labelLarge.copy(
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = colorScheme.onSurface
+                                            )
+                                        }
                                     }
-                                },
-                                label = { Text(stringResource(Res.string.finish_early)) },
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(Res.drawable.check),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(AssistChipDefaults.IconSize)
-                                    )
                                 }
-                            )
+                            }
                         }
 
                         if (flipToFocusEnabled) {
                             Text(
                                 text = stringResource(Res.string.flip_to_focus_active_badge),
                                 style = typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Style D crisp ceramic Up-Next card with warm terracotta-apricot status dot
+            val upNextContent: @Composable () -> Unit = {
+                val nextModeLabel = when (timerState.nextTimerMode) {
+                    TimerMode.FOCUS -> stringResource(Res.string.focus)
+                    TimerMode.SHORT_BREAK -> stringResource(Res.string.short_break)
+                    else -> stringResource(Res.string.long_break)
+                }
+                val dotColor = if (timerState.nextTimerMode == TimerMode.FOCUS) {
+                    colorScheme.primary
+                } else {
+                    apricotAccent
+                }
+                val upNextText = "${stringResource(Res.string.up_next)} · ${timerState.nextTimeStr} $nextModeLabel"
+
+                Surface(
+                    color = ceramicSurface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ceramicBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp)
+                        .height(46.dp)
+                        .shadow(
+                            elevation = if (isDark) 2.dp else 5.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            ambientColor = shadowTint.copy(alpha = 0.12f),
+                            spotColor = shadowTint.copy(alpha = 0.16f)
+                        )
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        AnimatedContent(
+                            targetState = upNextText,
+                            transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) }
+                        ) { line ->
+                            Text(
+                                text = line,
+                                style = typography.bodyMedium.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
                                 color = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -897,34 +984,59 @@ fun SharedTransitionScope.TimerMainPane(
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
                     horizontalAlignment = CenterHorizontally,
-                    contentPadding = innerPadding,
+                    contentPadding = PaddingValues(
+                        top = innerPadding.calculateTopPadding() + 6.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 12.dp
+                    ),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    item {
-                        focusToolsRow()
-                        Spacer(Modifier.height(8.dp))
-                    }
+                    item { focusToolsRow() }
 
                     item {
-                        Column(horizontalAlignment = CenterHorizontally) {
+                        Box(modifier = Modifier.padding(vertical = 4.dp)) {
                             dialContent()
-                            controlsContent()
-                            focusQuickActionsRow()
                         }
                     }
 
-                    item { Spacer(Modifier.height(24.dp)) }
+                    item { controlsContent() }
 
-                    if (!widthExpanded)
+                    item { focusQuickActionsRow() }
+
+                    if (!widthExpanded) {
                         item {
+                            Spacer(Modifier.height(2.dp))
                             upNextContent()
                         }
-
-                    item { Spacer(Modifier.height(16.dp)) }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SoundwaveBarsIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val heights = floatArrayOf(0.40f, 0.72f, 1.0f, 0.68f, 0.38f)
+        val count = heights.size
+        val step = size.width / (count + 1)
+        val strokeW = (size.width * 0.11f).coerceAtLeast(1.8f)
+        val cy = size.height / 2f
+        for (i in 0 until count) {
+            val x = step * (i + 1)
+            val halfH = (size.height * 0.44f) * heights[i]
+            drawLine(
+                color = color,
+                start = Offset(x, cy - halfH),
+                end = Offset(x, cy + halfH),
+                strokeWidth = strokeW,
+                cap = StrokeCap.Round
+            )
         }
     }
 }
@@ -933,7 +1045,7 @@ fun SharedTransitionScope.TimerMainPane(
 @Composable
 fun TimerMainPanePreview() {
     val timerState = TimerState(
-        timeStr = "03:34", nextTimeStr = "5:00", timerMode = TimerMode.FOCUS, timerRunning = true
+        timeStr = "18:42", nextTimeStr = "5:00", timerMode = TimerMode.FOCUS, timerRunning = true
     )
     TomatoTheme {
         Surface {
@@ -947,7 +1059,7 @@ fun TimerMainPanePreview() {
                             TimerMainPane(
                                 timerState = timerState,
                                 topics = sampleTopics,
-                                currentTopic = sampleTopics[5],
+                                currentTopic = sampleTopics[0],
                                 contentPadding = PaddingValues(),
                                 { 0.3f },
                                 {},

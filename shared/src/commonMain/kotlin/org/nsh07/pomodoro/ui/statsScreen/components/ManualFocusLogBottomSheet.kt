@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.data.Topic
 import org.nsh07.pomodoro.data.currentDayQuarter
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.cancel
 import tomato.shared.generated.resources.manual_log_date_label
@@ -110,7 +111,9 @@ fun ManualFocusLogBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = CustomColors.ceramicSurface,
+        scrimColor = colorScheme.scrim.copy(alpha = 0.34f)
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),

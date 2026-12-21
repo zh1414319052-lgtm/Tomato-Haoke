@@ -31,4 +31,7 @@
     public <init>();
 }
 
+# Preserve Haoke signed update verifier, endpoint and pinned trust markers in Release DEX
+-keep class org.nsh07.pomodoro.updates.** { *; }
+
 -dontobfuscate

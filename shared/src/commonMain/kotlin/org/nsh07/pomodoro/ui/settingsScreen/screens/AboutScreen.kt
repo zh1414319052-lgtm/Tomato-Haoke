@@ -18,7 +18,10 @@
 
 package org.nsh07.pomodoro.ui.settingsScreen.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -58,9 +63,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
 import org.jetbrains.compose.resources.DrawableResource
@@ -73,6 +83,7 @@ import org.nsh07.pomodoro.ui.LocalIsPlus
 import org.nsh07.pomodoro.ui.mergePaddingValues
 import org.nsh07.pomodoro.ui.rememberOpenExternalUrlCallback
 import org.nsh07.pomodoro.ui.settingsScreen.components.LicenseBottomSheet
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
@@ -98,10 +109,13 @@ import tomato.shared.generated.resources.globe
 import tomato.shared.generated.resources.haoke_community_edition_notice
 import tomato.shared.generated.resources.haoke_tools
 import tomato.shared.generated.resources.haoke_tools_desc
-import tomato.shared.generated.resources.ic_launcher_monochrome
+import tomato.shared.generated.resources.haoke_update_check_desc
+import tomato.shared.generated.resources.haoke_update_check_title
+import tomato.shared.generated.resources.ic_launcher_foreground
 import tomato.shared.generated.resources.license
 import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.pfp
+import tomato.shared.generated.resources.refresh
 import tomato.shared.generated.resources.x
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -110,6 +124,7 @@ fun AboutScreen(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onCheckForUpdates: (() -> Unit)? = null,
     flavorUI: FlavorUI = koinInject()
 ) {
     val isPlus = LocalIsPlus.current
@@ -192,25 +207,38 @@ fun AboutScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    painterResource(Res.drawable.ic_launcher_monochrome),
-                                    tint = colorScheme.onPrimaryContainer,
-                                    contentDescription = null,
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(64.dp)
+                                        .clip(RoundedCornerShape(18.dp))
                                         .background(
-                                            colorScheme.primaryContainer,
-                                            MaterialShapes.Cookie12Sided.toShape()
+                                            Brush.radialGradient(
+                                                colors = listOf(Color(0xFFF2F7F2), Color(0xFFD8E8DD))
+                                            )
                                         )
-                                )
+                                        .border(1.dp, CustomColors.ceramicBorder, RoundedCornerShape(18.dp))
+                                ) {
+                                    Image(
+                                        painter = painterResource(Res.drawable.ic_launcher_foreground),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(72.dp)
+                                    )
+                                }
                                 Spacer(Modifier.width(16.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        if (!isPlus) stringResource(Res.string.app_name)
+                                        text = if (!isPlus) stringResource(Res.string.app_name)
                                         else stringResource(Res.string.app_name_plus),
                                         color = colorScheme.onSurface,
-                                        style = typography.titleLarge,
-                                        fontFamily = typography.bodyLarge.fontFamily
+                                        style = typography.titleLarge.copy(fontSize = 19.sp),
+                                        fontFamily = typography.bodyLarge.fontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        autoSize = TextAutoSize.StepBased(
+                                            minFontSize = 14.sp,
+                                            maxFontSize = 19.sp
+                                        )
                                     )
                                     Text(
                                         text = "${BuildKonfig.VERSION_NAME} (${BuildKonfig.VERSION_CODE})",
@@ -314,6 +342,32 @@ fun AboutScreen(
 
                 item { Spacer(Modifier.height(12.dp)) }
 
+                val bottomSectionCount = if (onCheckForUpdates != null) 3 else 2
+
+                if (onCheckForUpdates != null) {
+                    item {
+                        SegmentedListItem(
+                            onClick = onCheckForUpdates,
+                            leadingContent = {
+                                Icon(
+                                    painterResource(Res.drawable.refresh),
+                                    tint = colorScheme.primary,
+                                    contentDescription = null
+                                )
+                            },
+                            content = {
+                                Text(
+                                    stringResource(Res.string.haoke_update_check_title),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            supportingContent = { Text(stringResource(Res.string.haoke_update_check_desc)) },
+                            shapes = segmentedListItemShapes(0, bottomSectionCount),
+                            colors = listItemColors
+                        )
+                    }
+                }
+
                 item {
                     SegmentedListItem(
                         onClick = { openExternalUrl("https://haoke.org") },
@@ -324,10 +378,18 @@ fun AboutScreen(
                                 contentDescription = null
                             )
                         },
-                        content = { Text(stringResource(Res.string.haoke_tools)) },
+                        content = {
+                            Text(
+                                stringResource(Res.string.haoke_tools),
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
                         supportingContent = { Text(stringResource(Res.string.haoke_tools_desc)) },
                         trailingContent = { Icon(painterResource(Res.drawable.open_in_browser), null) },
-                        shapes = segmentedListItemShapes(0, 2),
+                        shapes = segmentedListItemShapes(
+                            if (onCheckForUpdates != null) 1 else 0,
+                            bottomSectionCount
+                        ),
                         colors = listItemColors
                     )
                 }
@@ -336,10 +398,18 @@ fun AboutScreen(
                     SegmentedListItem(
                         onClick = { showLicense = true },
                         leadingContent = { Icon(painterResource(Res.drawable.gavel), null) },
-                        content = { Text(stringResource(Res.string.license)) },
+                        content = {
+                            Text(
+                                stringResource(Res.string.license),
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
                         supportingContent = { Text("GNU General Public License Version 3") },
                         selected = showLicense,
-                        shapes = segmentedListItemShapes(1, 2),
+                        shapes = segmentedListItemShapes(
+                            bottomSectionCount - 1,
+                            bottomSectionCount
+                        ),
                         colors = listItemColors
                     )
                 }

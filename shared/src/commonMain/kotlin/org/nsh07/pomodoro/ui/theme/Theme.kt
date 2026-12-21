@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -18,6 +19,7 @@
 package org.nsh07.pomodoro.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -106,6 +108,34 @@ val darkScheme = darkColorScheme(
     surfaceContainerHighest = surfaceContainerHighestDark,
 )
 
+fun ColorScheme.withAmoledSurfaces(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0D1310),
+    surfaceContainer = Color.Black,
+    surfaceBright = Color(0xFF141B17),
+    surfaceContainerHigh = Color(0xFF19221D),
+    surfaceContainerHighest = Color(0xFF212E27),
+)
+
+/**
+ * Preserves Style D's serene misty-sage / deep-forest ceramic canvas and warm apricot break
+ * tokens while adopting the custom accent [seeded] primary & container colors.
+ */
+fun ColorScheme.withStyleDSurfacesAndAccentFrom(seeded: ColorScheme): ColorScheme = copy(
+    primary = seeded.primary,
+    onPrimary = seeded.onPrimary,
+    primaryContainer = seeded.primaryContainer,
+    onPrimaryContainer = seeded.onPrimaryContainer,
+    secondary = seeded.secondary,
+    onSecondary = seeded.onSecondary,
+    secondaryContainer = seeded.secondaryContainer,
+    onSecondaryContainer = seeded.onSecondaryContainer,
+    inversePrimary = seeded.inversePrimary
+)
+
 /**
  * Whether the enclosing [TomatoTheme] is a dark theme
  */
@@ -121,20 +151,14 @@ val LocalBlackTheme = staticCompositionLocalOf { false }
 expect fun TomatoTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     seedColor: Color = Color.White,
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     blackTheme: Boolean = false,
     content: @Composable () -> Unit
 )
 
 /**
- * A nested theme whose color scheme is generated from [seedColor], typically a topic's color.
- * Typography, shapes and motion are inherited from the enclosing [TomatoTheme], so only colors
- * change.
- *
- * [Color.White] means "no seed": the enclosing theme's color scheme is used as-is. This matches
- * [TomatoTheme]'s seed color convention and the default topic's color.
- *
- * Color scheme changes are animated, so switching between topics cross-fades the whole subtree.
+ * A nested theme whose accent colors harmonize with [seedColor] (typically a custom topic color),
+ * while preserving Style D's soft ceramic & misty botanical surfaces.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -156,9 +180,13 @@ fun SeededTheme(
         isAmoled = blackTheme
     )
 
-    val scheme = animateColorScheme(
-        if (seedColor == Color.White) appScheme else seededScheme
-    )
+    val targetScheme = if (seedColor == Color.White) {
+        appScheme
+    } else {
+        appScheme.withStyleDSurfacesAndAccentFrom(seededScheme)
+    }
+
+    val scheme = animateColorScheme(targetScheme)
 
     MaterialExpressiveTheme(colorScheme = scheme, content = content)
 }

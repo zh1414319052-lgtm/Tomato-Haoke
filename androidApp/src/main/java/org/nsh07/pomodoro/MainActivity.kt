@@ -42,6 +42,9 @@ import org.nsh07.pomodoro.service.TimerService
 import org.nsh07.pomodoro.ui.AppScreen
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.nsh07.pomodoro.updates.AndroidHaokeClientFactory
+import org.nsh07.pomodoro.updates.HaokeUpdateCoreController
+import org.nsh07.pomodoro.updates.HaokeUpdateHost
 import org.nsh07.pomodoro.utils.AppLanguageManager
 import java.util.Locale
 
@@ -53,6 +56,9 @@ class MainActivity : ComponentActivity() {
 
     private val timerManager: TimerManager by inject()
     private val flipToFocusController: FlipToFocusController by inject()
+    private val haokeUpdateController: HaokeUpdateCoreController by lazy {
+        AndroidHaokeClientFactory.createController(applicationContext)
+    }
     private var appliedLocale: Locale? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -95,7 +101,18 @@ class MainActivity : ComponentActivity() {
                     flipToFocusController.refresh()
                 }
 
-                AppScreen(isAODEnabled = settingsState.aodEnabled)
+                AppScreen(
+                    isAODEnabled = settingsState.aodEnabled,
+                    onCheckForUpdates = {
+                        haokeUpdateController.triggerManualCheck(lifecycleScope)
+                    },
+                    updateHost = { isHomeSettled ->
+                        HaokeUpdateHost(
+                            controller = haokeUpdateController,
+                            isHomeSettled = isHomeSettled
+                        )
+                    }
+                )
             }
         }
     }

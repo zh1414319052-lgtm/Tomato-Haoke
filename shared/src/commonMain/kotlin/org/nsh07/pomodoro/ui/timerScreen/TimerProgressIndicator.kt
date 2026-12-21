@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -21,7 +22,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.Canvas
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.motionScheme
@@ -33,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -53,8 +56,8 @@ fun SharedTransitionScope.TimerProgressIndicator(
     color: Color,
     trackColor: Color,
     modifier: Modifier = Modifier,
-    strokeWidth: Dp = 16.dp,
-    gapSize: Dp = 8.dp,
+    strokeWidth: Dp = 14.dp,
+    gapSize: Dp = 6.dp,
     wavelength: Dp = 60.dp,
     animate: Boolean = true,
 ) {
@@ -71,19 +74,49 @@ fun SharedTransitionScope.TimerProgressIndicator(
 
     val density = LocalDensity.current
     if (timerState.timerMode == TimerMode.FOCUS) {
-        CircularProgressIndicator(
-            progress = displayProgress,
+        // Style D serene recessed eucalyptus groove + smooth botanical pine rounded progress arc
+        Canvas(
             modifier = Modifier
                 .sharedBounds(
                     sharedContentState = rememberSharedContentState("focus progress"),
                     animatedVisibilityScope = LocalNavAnimatedContentScope.current
                 )
-                .then(modifier),
-            color = color,
-            trackColor = trackColor,
-            strokeWidth = strokeWidth,
-            gapSize = gapSize
-        )
+                .then(modifier)
+        ) {
+            val strokePx = strokeWidth.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(
+                width = (size.width - strokePx).coerceAtLeast(1f),
+                height = (size.height - strokePx).coerceAtLeast(1f)
+            )
+            val topLeft = Offset(inset, inset)
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+
+            // Continuous recessed groove track
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = stroke
+            )
+
+            // Botanical pine progress arc clockwise from 12 o'clock
+            val clamped = displayProgress().coerceIn(0f, 1f)
+            if (clamped > 0.001f) {
+                drawArc(
+                    color = color,
+                    startAngle = -90f,
+                    sweepAngle = (clamped * 360f).coerceAtLeast(2f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = stroke
+                )
+            }
+        }
     } else {
         val stroke = remember(density, strokeWidth) {
             Stroke(

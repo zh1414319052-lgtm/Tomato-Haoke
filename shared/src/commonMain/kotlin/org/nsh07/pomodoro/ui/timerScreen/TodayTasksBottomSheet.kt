@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.data.TodayTask
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.add
 import tomato.shared.generated.resources.clear
@@ -88,7 +89,9 @@ fun TodayTasksBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = CustomColors.ceramicSurface,
+        scrimColor = colorScheme.scrim.copy(alpha = 0.34f)
     ) {
         Column(
             modifier = Modifier

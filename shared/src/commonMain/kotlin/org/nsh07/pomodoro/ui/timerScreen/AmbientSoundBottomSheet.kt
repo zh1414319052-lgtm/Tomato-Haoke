@@ -45,6 +45,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.data.AmbientSoundType
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsAction
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsState
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.ambient_mix_music
 import tomato.shared.generated.resources.ambient_pause_on_break
@@ -82,7 +83,9 @@ fun AmbientSoundBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = CustomColors.ceramicSurface,
+        scrimColor = colorScheme.scrim.copy(alpha = 0.34f)
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),

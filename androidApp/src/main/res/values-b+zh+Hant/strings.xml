@@ -283,4 +283,17 @@
     <string name="share_card_save_failed">保存或分享卡片失败</string>
     <string name="share_card_chooser_title">分享专注打卡卡片</string>
     <string name="share_card_footer">番茄极简计时器 · 离线专注打卡</string>
+    <string name="haoke_update_check_title">检查浩科版更新</string>
+    <string name="haoke_update_check_desc">通过 haoke.org 核验签名更新</string>
+    <string name="haoke_update_dialog_title">发现浩科版新版本</string>
+    <string name="haoke_update_dialog_version">版本 %1$s</string>
+    <string name="haoke_update_dialog_notes_fallback">包含浩科版最新优化与修复内容。</string>
+    <string name="haoke_update_action_open">前往查看</string>
+    <string name="haoke_update_action_later">稍后提醒</string>
+    <string name="haoke_update_action_ignore">暂不提醒此版本</string>
+    <string name="haoke_update_checking">正在检查更新…</string>
+    <string name="haoke_update_latest">当前已是最新版本（%1$s）</string>
+    <string name="haoke_update_failed">检查更新失败，请稍后重试</string>
+    <string name="haoke_update_invalid_link">更新链接不可用</string>
+    <string name="default_topic_display">默认专注</string>
 </resources>

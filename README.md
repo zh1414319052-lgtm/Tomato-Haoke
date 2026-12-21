@@ -1,3 +1,16 @@
+> **番茄极简计时器（Tomato）浩科社区优化版 · `v2.0.1-haoke.3`（2026-12-21 修订）**
+>
+> 本仓库基于上游开源项目 [nsh07/Tomato](https://github.com/nsh07/Tomato)（原作者 Nishant Mishra，`v2.0.1`，GNU GPL-3.0）二次优化，继续完整遵循 **GNU General Public License v3.0** 协议开源发布。
+>
+> - **主要改动**：
+>   - **Style D · 森林疗愈柔光（Botanical Sage & Soft Ceramic）全量界面与图标重设计**：配套 55.6% 安全区自适应矢量图标、浅色/深色/AMOLED 纯黑主题、悬浮陶瓷表盘与胶囊导航、全部弹窗与 3 个桌面小组件统一材质；修复 Android `AppLanguageManager` 暗黑模式 `uiMode` 冻结及中文字重回退。
+>   - **8 项离线效率功能**：按主题统计与筛选、`+5 分钟` 续时与提前完成、6 种离线环境白噪音合成器、连续达标（Streak）与每日目标庆祝、今日任务清单 + 一句话复盘笔记 + 手动补录、翻转专注传感器、UTF-8 BOM CSV 导出与 1080×1440 专注分享图、每日开钟提醒。
+>   - **中英文严格匹配系统首选语言（263+ 双语词条）** 及 **浩科官方 Ed25519 签名更新检查**（纯本地验签，跳转官方页面）。
+> - **安装包获取入口**：请访问 [浩科工具站（haoke.org）](https://haoke.org) 搜索「番茄极简计时器」获取正式构建版本。
+> - **免责声明**：本修改版本按「现状（AS IS）」提供，不附带任何明示或暗示担保，详见根目录 `LICENSE`。
+
+---
+
 <div align="center">
   <img src="fastlane/metadata/android/en-US/images/featureGraphic.png">
 

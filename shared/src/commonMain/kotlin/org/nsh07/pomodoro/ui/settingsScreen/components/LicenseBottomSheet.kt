@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.ModalBottomSheet
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -394,6 +395,8 @@ fun LicenseBottomSheet(
     }
     ModalBottomSheet(
         onDismissRequest = { setShowSheet(false) },
+        containerColor = CustomColors.ceramicSurface,
+        scrimColor = colorScheme.scrim.copy(alpha = 0.34f),
         modifier = modifier
     ) {
         LazyColumn(Modifier.padding(horizontal = 16.dp)) {

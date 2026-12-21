@@ -17,7 +17,11 @@
 
 package org.nsh07.pomodoro.ui.statsScreen.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,24 +34,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.data.Topic
 import org.nsh07.pomodoro.data.TopicFocusTotal
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.cardShape
@@ -79,27 +88,52 @@ fun TopicBreakdownCard(
     modifier: Modifier = Modifier
 ) {
     val totalFocus = totals.sumOf { it.totalFocusTime }.coerceAtLeast(1L)
+    val ceramicRadius = RoundedCornerShape(22.dp)
+    val ceramicBorder = CustomColors.ceramicBorder
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
+            .clip(ceramicRadius)
             .background(listItemColors.containerColor)
+            .border(1.dp, ceramicBorder, ceramicRadius)
             .padding(20.dp)
     ) {
         Text(
             text = stringResource(Res.string.topic_breakdown_title),
-            style = typography.titleLarge,
+            style = typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             fontFamily = LocalAppFonts.current.topBarTitle
+        )
+
+        val chipColors = FilterChipDefaults.filterChipColors(
+            containerColor = CustomColors.ceramicSurface,
+            labelColor = colorScheme.onSurfaceVariant,
+            selectedContainerColor = colorScheme.primaryContainer,
+            selectedLabelColor = colorScheme.primary
+        )
+        val chipBorder = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = false,
+            borderColor = ceramicBorder,
+            selectedBorderColor = Color.Transparent
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(TopicBreakdownPeriod.entries) { item ->
+                val sel = period == item
                 FilterChip(
-                    selected = period == item,
+                    selected = sel,
                     onClick = { onSelectPeriod(item) },
-                    label = { Text(stringResource(item.labelRes)) }
+                    shape = CircleShape,
+                    colors = chipColors,
+                    border = if (sel) null else chipBorder,
+                    label = {
+                        Text(
+                            stringResource(item.labelRes),
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 )
             }
         }
@@ -117,6 +151,10 @@ fun TopicBreakdownCard(
                     val topic = topicsById[entry.topicId]
                     val topicColor = topic?.color?.takeUnless { it == Color.White } ?: colorScheme.primary
                     val fraction = (entry.totalFocusTime.toFloat() / totalFocus.toFloat()).coerceIn(0f, 1f)
+                    val animatedFraction by animateFloatAsState(
+                        targetValue = fraction,
+                        animationSpec = tween(220)
+                    )
                     val pct = (fraction * 100f).toInt()
                     val isSelected = selectedTopicId == entry.topicId
 
@@ -159,13 +197,13 @@ fun TopicBreakdownCard(
                             )
                         }
                         LinearProgressIndicator(
-                            progress = { fraction },
+                            progress = { animatedFraction },
                             color = topicColor,
                             trackColor = colorScheme.surfaceContainerHighest,
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
+                                .height(7.dp)
                                 .clip(shapes.small)
                         )
                     }

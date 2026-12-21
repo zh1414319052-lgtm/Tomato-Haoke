@@ -19,12 +19,17 @@
 package org.nsh07.pomodoro.ui.settingsScreen.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,9 +37,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -79,16 +87,29 @@ actual fun PlatformSettings() {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         SegmentedListItem(
             leadingContent = {
-                Icon(painterResource(Res.drawable.language), contentDescription = null)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(colorScheme.primaryContainer)
+                ) {
+                    Icon(
+                        painterResource(Res.drawable.language),
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             },
             supportingContent = {
-                Text(languageSummary)
+                Text(languageSummary, color = colorScheme.onSurfaceVariant)
             },
             selected = showLocaleSheet,
             shapes = segmentedListItemShapes(0, 1),
             colors = listItemColors,
             onClick = { showLocaleSheet = true }
-        ) { Text(stringResource(Res.string.language)) }
+        ) { Text(stringResource(Res.string.language), fontWeight = FontWeight.Bold) }
 
         if (androidSdkVersionAtLeast(36) && androidDeviceManufacturerIs("samsung")) {
             val uriHandler = LocalUriHandler.current

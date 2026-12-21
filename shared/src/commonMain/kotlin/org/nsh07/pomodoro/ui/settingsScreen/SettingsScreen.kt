@@ -66,6 +66,7 @@ import tomato.shared.generated.resources.settings_filled
 fun SettingsScreenRoot(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onCheckForUpdates: (() -> Unit)? = null,
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val backStack = viewModel.backStack
@@ -124,7 +125,8 @@ fun SettingsScreenRoot(
             ) {
                 AboutScreen(
                     contentPadding = contentPadding,
-                    onBack = backStack::onBack
+                    onBack = backStack::onBack,
+                    onCheckForUpdates = onCheckForUpdates
                 )
             }
 

@@ -16,6 +16,7 @@
  */
 package org.nsh07.pomodoro.ui.timerScreen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +48,7 @@ import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.ui.performConfirm
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.alarm
@@ -107,76 +111,88 @@ fun AlarmDialog(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(colorScheme.primaryContainer)
+            .background(colorScheme.background.copy(alpha = 0.94f))
             .clickable(onClick = stopAlarmWithHaptics)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
+            .padding(24.dp)
     ) {
-        CompositionLocalProvider(LocalContentColor provides colorScheme.onPrimaryContainer) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .padding(24.dp)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = {}
-                    )
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.alarm),
-                    contentDescription = stringResource(Res.string.alarm),
-                    modifier = Modifier.size(40.dp)
+        Surface(
+            color = CustomColors.ceramicSurface,
+            shape = RoundedCornerShape(28.dp),
+            border = BorderStroke(1.dp, CustomColors.ceramicBorder),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .widthIn(max = 400.dp)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {}
                 )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = stringResource(Res.string.stop_alarm_question),
-                    style = typography.headlineSmall,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(Res.string.stop_alarm_dialog_text),
-                    textAlign = TextAlign.Center
-                )
-
-                if (showQuickNoteInput) {
-                    Spacer(Modifier.height(16.dp))
-                    OutlinedTextField(
-                        value = noteText,
-                        onValueChange = { if (it.length <= 140) noteText = it },
-                        placeholder = { Text(stringResource(Res.string.quick_note_placeholder)) },
-                        singleLine = true,
-                        shape = shapes.large,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colorScheme.surface.copy(alpha = 0.65f),
-                            unfocusedContainerColor = colorScheme.surface.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+        ) {
+            CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(28.dp)
                 ) {
-                    if (showFocusExtend) {
-                        FilledTonalButton(
-                            onClick = extendWithHaptics,
+                    Icon(
+                        painter = painterResource(Res.drawable.alarm),
+                        contentDescription = stringResource(Res.string.alarm),
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(Res.string.stop_alarm_question),
+                        style = typography.headlineSmall,
+                        color = colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(Res.string.stop_alarm_dialog_text),
+                        style = typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+
+                    if (showQuickNoteInput) {
+                        Spacer(Modifier.height(16.dp))
+                        OutlinedTextField(
+                            value = noteText,
+                            onValueChange = { if (it.length <= 140) noteText = it },
+                            placeholder = { Text(stringResource(Res.string.quick_note_placeholder)) },
+                            singleLine = true,
+                            shape = shapes.large,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = colorScheme.background,
+                                unfocusedContainerColor = colorScheme.background
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (showFocusExtend) {
+                            FilledTonalButton(
+                                onClick = extendWithHaptics,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(Res.string.extend_focus_five_min))
+                            }
+                        }
+                        Button(
+                            onClick = stopAlarmWithHaptics,
                             shapes = ButtonDefaults.shapes()
                         ) {
-                            Text(stringResource(Res.string.extend_focus_five_min))
+                            Text(stringResource(Res.string.stop_alarm))
                         }
-                    }
-                    Button(
-                        onClick = stopAlarmWithHaptics,
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Text(stringResource(Res.string.stop_alarm))
                     }
                 }
             }

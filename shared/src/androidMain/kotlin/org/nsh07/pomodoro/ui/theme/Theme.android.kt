@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -45,7 +46,7 @@ actual fun TomatoTheme(
     blackTheme: Boolean,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
+    val baseScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -58,32 +59,39 @@ actual fun TomatoTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !darkTheme
-            insetsController.isAppearanceLightNavigationBars = !darkTheme
+            val activity = view.context as? Activity
+            if (activity != null) {
+                val window = activity.window
+                val insetsController = WindowCompat.getInsetsController(window, view)
+                insetsController.isAppearanceLightStatusBars = !darkTheme
+                insetsController.isAppearanceLightNavigationBars = !darkTheme
+            }
         }
     }
-    CustomColors.black = blackTheme && darkTheme
+    val amoledActive = blackTheme && darkTheme
+    CustomColors.black = amoledActive
 
     val dynamicColorScheme = rememberDynamicColorScheme(
         seedColor = when (seedColor) {
-            Color.White -> colorScheme.primary
+            Color.White -> baseScheme.primary
             else -> seedColor
         },
         isDark = darkTheme,
-        specVersion = if (blackTheme && darkTheme) ColorSpec.SpecVersion.SPEC_2021 else ColorSpec.SpecVersion.SPEC_2025,
-        isAmoled = blackTheme && darkTheme
+        specVersion = if (amoledActive) ColorSpec.SpecVersion.SPEC_2021 else ColorSpec.SpecVersion.SPEC_2025,
+        isAmoled = amoledActive
     )
 
-    val scheme =
-        if (seedColor == Color.White && !(blackTheme && darkTheme)) colorScheme
-        else dynamicColorScheme
+    val surfacedBase = if (amoledActive) baseScheme.withAmoledSurfaces() else baseScheme
+    val scheme = if (seedColor == Color.White) {
+        surfacedBase
+    } else {
+        surfacedBase.withStyleDSurfacesAndAccentFrom(dynamicColorScheme)
+    }
 
     CompositionLocalProvider(
         LocalAppFonts provides getAppFonts(),
         LocalDarkTheme provides darkTheme,
-        LocalBlackTheme provides (blackTheme && darkTheme),
+        LocalBlackTheme provides amoledActive,
         LocalRippleThemeConfiguration provides
                 RippleDefaults.InsetFocusRingRippleThemeConfiguration
     ) {

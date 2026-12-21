@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.utils.AppLanguageManager
@@ -105,6 +106,8 @@ actual fun LocaleBottomSheet(
     ModalBottomSheet(
         onDismissRequest = { setShowSheet(false) },
         sheetState = bottomSheetState,
+        containerColor = CustomColors.ceramicSurface,
+        scrimColor = colorScheme.scrim.copy(alpha = 0.34f),
         modifier = modifier
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

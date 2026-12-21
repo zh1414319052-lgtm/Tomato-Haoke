@@ -66,10 +66,14 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("keystore.jks")
-            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-            keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            val envStorePath = System.getenv("SIGNING_STORE_FILE")?.takeIf { it.isNotBlank() }
+            val resolvedStore = if (envStorePath != null) file(envStorePath) else file("keystore.jks")
+            if (resolvedStore.exists()) {
+                storeFile = resolvedStore
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
         }
     }
 
@@ -77,7 +81,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            val releaseSign = signingConfigs.getByName("release")
+            if (releaseSign.storeFile?.exists() == true) {
+                signingConfig = releaseSign
+            }
             buildConfigField("String", "REVENUECAT_API_KEY", "\"goog_jBpRIBjTYvhKYluCqkPXSHbuFbX\"")
         }
         debug {

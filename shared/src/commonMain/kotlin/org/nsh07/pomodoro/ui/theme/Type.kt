@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -49,52 +50,64 @@ fun typography(): Typography {
         Res.font.google_sans_flex,
         FontWeight.Bold,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(600),
+            FontVariation.weight(650),
             FontVariation.Setting("ROND", 100f)
         )
     )
     val googleFlex600 = remember(googleFlex600Font) { FontFamily(googleFlex600Font) }
 
+    // Explicit FontWeight.Bold on display/headline/title styles ensures crisp Chinese bold
+    // fallback on MIUI/ColorOS/HyperOS where SemiBold often degrades to Regular.
     return remember(googleFlex400, googleFlex600) {
         Typography(
             displayLarge = TYPOGRAPHY.displayLarge.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             displayMedium = TYPOGRAPHY.displayMedium.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             displaySmall = TYPOGRAPHY.displaySmall.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             headlineLarge = TYPOGRAPHY.headlineLarge.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             headlineMedium = TYPOGRAPHY.headlineMedium.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             headlineSmall = TYPOGRAPHY.headlineSmall.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             titleLarge = TYPOGRAPHY.titleLarge.copy(
-                fontFamily = googleFlex400,
+                fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             titleMedium = TYPOGRAPHY.titleMedium.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             titleSmall = TYPOGRAPHY.titleSmall.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             bodyLarge = TYPOGRAPHY.bodyLarge.copy(
-                fontFamily = googleFlex600,
+                fontFamily = googleFlex400,
+                fontWeight = FontWeight.Medium,
                 fontFeatureSettings = "ss02, dlig"
             ),
             bodyMedium = TYPOGRAPHY.bodyMedium.copy(
@@ -107,14 +120,16 @@ fun typography(): Typography {
             ),
             labelLarge = TYPOGRAPHY.labelLarge.copy(
                 fontFamily = googleFlex600,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "ss02, dlig"
             ),
             labelMedium = TYPOGRAPHY.labelMedium.copy(
-                fontFamily = googleFlex600,
+                fontFamily = googleFlex400,
+                fontWeight = FontWeight.Medium,
                 fontFeatureSettings = "ss02, dlig"
             ),
             labelSmall = TYPOGRAPHY.labelSmall.copy(
-                fontFamily = googleFlex600,
+                fontFamily = googleFlex400,
                 fontFeatureSettings = "ss02, dlig"
             )
         )
@@ -125,9 +140,10 @@ fun typography(): Typography {
 fun getAppFonts(): AppFonts {
     val robotoFlexTopBarFont = Font(
         Res.font.google_sans_flex,
+        FontWeight.Bold,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(900),
-            FontVariation.width(112.5f),
+            FontVariation.weight(800),
+            FontVariation.width(106f),
             FontVariation.Setting("ROND", 35f)
         )
     )
@@ -135,6 +151,7 @@ fun getAppFonts(): AppFonts {
 
     val unselectedTopicTitleFont = Font(
         Res.font.google_sans_flex,
+        FontWeight.Medium,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(600),
             FontVariation.width(100f),
@@ -153,7 +170,7 @@ fun getAppFonts(): AppFonts {
         Res.font.google_sans_flex,
         FontWeight.Bold,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(600),
+            FontVariation.weight(650),
             FontVariation.Setting("ROND", 100f)
         )
     ) // Used for <b> tags

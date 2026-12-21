@@ -1,5 +1,6 @@
 <!--
   ~ Copyright (c) 2025-2026 Nishant Mishra
+  ~ Copyright (c) 2026 Haoke Tools Community Contributors
   ~
   ~ This file is part of Tomato - a minimalist pomodoro timer for Android.
   ~
@@ -15,23 +16,52 @@
   ~ If not, see <https://www.gnu.org/licenses/>.
   -->
 
+<!-- Clean monochrome icon silhouette for Android 13+ themed icons (55.6% safe zone). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="25.4"
-    android:viewportHeight="25.4">
-    <group
-        android:scaleX="0.65"
-        android:scaleY="0.65"
-        android:translateX="4.445"
-        android:translateY="4.445">
-        <path
-            android:fillColor="#000000"
-            android:pathData="m8.886,10.709c1.099,-0.071 2.221,-0.352 3.111,-1.026 0.235,-0.192 0.456,-0.401 0.63,-0.651 0.419,0.625 1.098,1.024 1.79,1.283 0.749,0.262 1.543,0.409 2.337,0.402 0.291,-0.012 0.349,-0.376 0.236,-0.59C16.805,9.561 16.476,9.056 16.078,8.617 16.788,8.505 17.494,8.262 18.053,7.797 18.456,7.478 18.812,7.095 19.084,6.658 19.188,6.409 18.993,6.17 18.743,6.139 18.081,5.976 17.398,5.901 16.716,5.92 15.826,5.9 14.939,6.156 14.171,6.6 13.965,6.712 13.786,6.87 13.592,6.995c-0.037,-0.419 0.048,-0.86 0.247,-1.235 0.24,-0.393 0.686,-0.621 1.14,-0.631 0.237,0.002 0.577,-0.004 0.612,-0.31 0.105,-0.481 0.009,-1.022 -0.307,-1.407 -0.192,-0.194 -0.493,-0.074 -0.731,-0.063 -0.688,0.094 -1.381,0.348 -1.865,0.865 -0.396,0.403 -0.639,0.926 -0.773,1.47 -0.107,0.409 -0.157,0.829 -0.208,1.248C10.951,6.318 9.99,5.984 9.023,5.926 8.425,5.91 7.822,5.905 7.234,6.028c-0.273,0.062 -0.576,0.067 -0.818,0.218 -0.267,0.19 -0.063,0.517 0.095,0.704 0.561,0.763 1.384,1.335 2.306,1.562 0.138,0.065 0.557,0.04 0.28,0.228 -0.41,0.44 -0.7,0.984 -0.892,1.551 -0.021,0.434 0.344,0.45 0.68,0.417z"
-            android:strokeWidth="0.0124219" />
-        <path
-            android:fillColor="#000000"
-            android:pathData="m13.277,22.081c1.522,-0.097 3.008,-0.593 4.289,-1.416 1.718,-1.096 3.047,-2.838 3.5,-4.839 0.536,-2.224 -0.072,-4.68 -1.562,-6.413 -0.384,-0.451 -1.175,-1.183 -1.334,-1.227 -0.295,0.16 -0.495,0.381 -1.395,0.678 0.271,0.368 0.559,1.008 0.644,1.431 0.07,0.448 -0.354,0.874 -0.803,0.801C15.427,11.036 13.85,10.805 12.624,9.637 11.46,10.755 9.998,11.054 8.509,11.099 8.035,11.096 7.687,10.56 7.869,10.124 8.008,9.661 8.257,9.247 8.509,8.84 8.07,8.655 7.627,8.462 7.233,8.187 5.606,9.335 4.483,11.179 4.217,13.155c-0.215,1.411 0.03,2.882 0.64,4.168 0.585,1.265 1.545,2.338 2.679,3.141 1.327,0.939 2.911,1.498 4.532,1.607 0.402,0.037 0.807,0.019 1.209,0.01z"
-            android:strokeWidth="0.0124219" />
-    </group>
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Botanical leaf + bud crown -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M53.2,32.4 C49.2,32.2 46.2,29.0 46.4,24.4 C50.8,24.2 53.9,27.3 53.8,32.2 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54.8,32.4 C54.7,28.1 57.4,25.6 61.2,25.8 C61.2,29.7 58.6,32.4 55.0,32.4 Z" />
+
+    <!-- Timer dial outer progress ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,35.6 A21.9,21.9 0 1,1 36.75,70.95" />
+
+    <!-- Subtle dashed/thinner remainder arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeAlpha="0.35"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:pathData="M34.8,67.6 A21.9,21.9 0 0,1 48.8,36.2" />
+
+    <!-- Minimalist clock hands -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,57.5 L57.4,45.8" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,57.5 L62.8,53.4" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,54.6 A2.9,2.9 0 1,1 53.99,54.6 Z" />
 </vector>

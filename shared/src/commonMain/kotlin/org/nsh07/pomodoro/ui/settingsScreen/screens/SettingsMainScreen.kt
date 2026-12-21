@@ -26,12 +26,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
@@ -43,7 +46,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -101,6 +106,7 @@ fun SettingsMainScreen(
     }
 
     Scaffold(
+        containerColor = topBarColors.containerColor,
         topBar = {
             TopAppBar(
                 windowInsets = topBarWindowInsets(),
@@ -109,8 +115,10 @@ fun SettingsMainScreen(
                         stringResource(Res.string.settings),
                         style = LocalTextStyle.current.copy(
                             fontFamily = LocalAppFonts.current.topBarTitle,
-                            fontSize = 32.sp,
-                            lineHeight = 32.sp
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            color = colorScheme.onSurface
                         )
                     )
                 },
@@ -131,18 +139,31 @@ fun SettingsMainScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            item { Spacer(Modifier.height(14.dp)) }
+            item { Spacer(Modifier.height(10.dp)) }
 
             item {
                 PlusPromo()
             }
 
-            item { Spacer(Modifier.height(12.dp)) }
+            item { Spacer(Modifier.height(10.dp)) }
 
             itemsIndexed(settingsScreens) { index, item ->
                 SegmentedListItem(
                     leadingContent = {
-                        Icon(painterResource(item.icon), null)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colorScheme.primaryContainer)
+                        ) {
+                            Icon(
+                                painter = painterResource(item.icon),
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     },
                     supportingContent = item.innerSettings?.let { innerSettings ->
                         {
@@ -152,21 +173,33 @@ fun SettingsMainScreen(
                             Text(
                                 joinedText,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
                     },
                     trailingContent = if (!widthExpanded) {
-                        { Icon(painterResource(Res.drawable.arrow_forward_big), null) }
+                        {
+                            Icon(
+                                painterResource(Res.drawable.arrow_forward_big),
+                                null,
+                                tint = colorScheme.outline
+                            )
+                        }
                     } else null,
                     shapes = segmentedListItemShapes(index, settingsScreens.size),
                     colors = listItemColors,
                     selected = currentScreen == item.route,
                     onClick = { onNavigate(item.route) }
-                ) { Text(stringResource(item.label)) }
+                ) {
+                    Text(
+                        stringResource(item.label),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
-            item { Spacer(Modifier.height(12.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
 
             item {
                 val item = remember {
@@ -179,7 +212,20 @@ fun SettingsMainScreen(
                 }
                 SegmentedListItem(
                     leadingContent = {
-                        Icon(painterResource(item.icon), null)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colorScheme.primaryContainer)
+                        ) {
+                            Icon(
+                                painter = painterResource(item.icon),
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     },
                     supportingContent = item.innerSettings?.let { innerSettings ->
                         {
@@ -189,35 +235,74 @@ fun SettingsMainScreen(
                             Text(
                                 joinedText,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                color = colorScheme.onSurfaceVariant
                             )
                         }
                     },
                     trailingContent = if (!widthExpanded) {
-                        { Icon(painterResource(Res.drawable.arrow_forward_big), null) }
+                        {
+                            Icon(
+                                painterResource(Res.drawable.arrow_forward_big),
+                                null,
+                                tint = colorScheme.outline
+                            )
+                        }
                     } else null,
                     selected = currentScreen == Screen.Settings.Backup,
                     shapes = segmentedListItemShapes(0, 2),
                     colors = listItemColors,
                     onClick = { onNavigate(item.route) }
-                ) { Text(stringResource(item.label)) }
+                ) {
+                    Text(
+                        stringResource(item.label),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             item {
                 SegmentedListItem(
                     leadingContent = {
-                        Icon(painterResource(Res.drawable.info), null)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colorScheme.primaryContainer)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.info),
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     },
                     supportingContent = {
-                        Text(stringResource(Res.string.app_name) + " ${BuildKonfig.VERSION_NAME}")
+                        Text(
+                            stringResource(Res.string.app_name) + " ${BuildKonfig.VERSION_NAME}",
+                            color = colorScheme.onSurfaceVariant
+                        )
                     },
                     trailingContent = if (!widthExpanded) {
-                        { Icon(painterResource(Res.drawable.arrow_forward_big), null) }
+                        {
+                            Icon(
+                                painterResource(Res.drawable.arrow_forward_big),
+                                null,
+                                tint = colorScheme.outline
+                            )
+                        }
                     } else null,
                     selected = currentScreen == Screen.Settings.About,
                     shapes = segmentedListItemShapes(1, 2),
                     colors = listItemColors,
                     onClick = { onNavigate(Screen.Settings.About) }
-                ) { Text(stringResource(Res.string.about)) }
+                ) {
+                    Text(
+                        stringResource(Res.string.about),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             item { Spacer(Modifier.height(12.dp)) }

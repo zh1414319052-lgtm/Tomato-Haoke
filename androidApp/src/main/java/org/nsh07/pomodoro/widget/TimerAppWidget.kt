@@ -56,6 +56,7 @@ import org.nsh07.pomodoro.MainActivity
 import org.nsh07.pomodoro.R
 import org.nsh07.pomodoro.data.StateRepository
 import org.nsh07.pomodoro.service.TimerService
+import org.nsh07.pomodoro.ui.theme.darkScheme
 import org.nsh07.pomodoro.ui.theme.lightScheme
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerMode
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerState
@@ -73,7 +74,7 @@ class TimerAppWidget : GlanceAppWidget(), KoinComponent {
         val stateRepository: StateRepository = get()
         provideContent {
             val timerState by stateRepository.timerState.collectAsState()
-            GlanceTheme {
+            GlanceTheme(colors = ColorProviders(light = lightScheme, dark = darkScheme)) {
                 Content(timerState)
             }
         }

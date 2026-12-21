@@ -18,6 +18,7 @@
 package org.nsh07.pomodoro.ui.statsScreen.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -52,6 +54,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.data.FocusSession
 import org.nsh07.pomodoro.data.Topic
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.cardShape
@@ -92,6 +95,7 @@ fun FocusSessionHistoryCard(
         var noteInput by remember(session.id) { mutableStateOf(session.note) }
         AlertDialog(
             onDismissRequest = { editingSession = null },
+            containerColor = CustomColors.ceramicSurface,
             title = { Text(stringResource(Res.string.focus_log_edit_note_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,12 +150,14 @@ fun FocusSessionHistoryCard(
         )
     }
 
+    val ceramicRadius = RoundedCornerShape(22.dp)
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
+            .clip(ceramicRadius)
             .background(listItemColors.containerColor)
+            .border(1.dp, CustomColors.ceramicBorder, ceramicRadius)
             .padding(20.dp)
     ) {
         Row(

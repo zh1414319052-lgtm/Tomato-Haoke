@@ -67,6 +67,7 @@ import org.nsh07.pomodoro.R
 import org.nsh07.pomodoro.data.Stat
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.data.Topic
+import org.nsh07.pomodoro.ui.theme.darkScheme
 import org.nsh07.pomodoro.ui.theme.lightScheme
 import org.nsh07.pomodoro.utils.AppLanguageManager
 import org.nsh07.pomodoro.utils.millisecondsToHoursMinutes
@@ -90,7 +91,7 @@ class TodayAppWidget : GlanceAppWidget(), KoinComponent {
 
         provideContent {
             key(LocalSize.current) {
-                GlanceTheme {
+                GlanceTheme(colors = ColorProviders(light = lightScheme, dark = darkScheme)) {
                     Content(stat)
                 }
             }

@@ -67,6 +67,7 @@ import org.nsh07.pomodoro.ui.statsScreen.DayBarShareItem
 import org.nsh07.pomodoro.ui.statsScreen.FocusShareCardData
 import org.nsh07.pomodoro.ui.statsScreen.TopicShareItem
 import org.nsh07.pomodoro.ui.statsScreen.rememberFocusCardActions
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.utils.millisecondsToHoursMinutes
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.app_name
@@ -189,7 +190,9 @@ fun FocusShareCardBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = CustomColors.ceramicSurface,
+        scrimColor = colorScheme.scrim.copy(alpha = 0.34f)
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),

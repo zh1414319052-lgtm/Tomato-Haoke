@@ -63,6 +63,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.ui.performConfirm
 import org.nsh07.pomodoro.ui.performReject
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreState
+import org.nsh07.pomodoro.ui.theme.CustomColors
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.cancel
@@ -118,7 +119,8 @@ fun BackupBottomSheetTemplate(
             onDismissRequest()
         },
         sheetState = sheetState,
-        containerColor = colorScheme.surfaceContainer,
+        containerColor = CustomColors.ceramicSurface,
+        scrimColor = colorScheme.scrim.copy(alpha = 0.34f),
         contentColor = colorScheme.onSurface,
         modifier = modifier
     ) {

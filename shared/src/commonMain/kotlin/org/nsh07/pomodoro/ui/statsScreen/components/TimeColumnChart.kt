@@ -145,14 +145,14 @@ fun TimeColumnChart(
                     Providers.columnProviderWithLimit(
                         limit = goal,
                         belowLimitComponent = rememberLineComponent(
-                            fill = Fill(colorScheme.secondary),
+                            fill = Fill(colorScheme.primary.copy(alpha = 0.72f)),
                             thickness = thickness,
-                            shape = CircleShape
+                            shape = shapes.small
                         ),
                         aboveLimitComponent = rememberLineComponent(
                             fill = Fill(colorScheme.primary),
                             thickness = thickness,
-                            shape = CircleShape
+                            shape = shapes.small
                         )
                     ),
                     columnCollectionSpacing = columnCollectionSpacing

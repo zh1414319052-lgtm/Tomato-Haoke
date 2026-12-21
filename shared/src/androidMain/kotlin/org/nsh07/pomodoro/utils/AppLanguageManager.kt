@@ -109,7 +109,8 @@ object AppLanguageManager {
     fun wrapContext(base: Context): Context {
         val targetLocale = resolveEffectiveLocale(base)
         applyDefaultLocale(targetLocale)
-        val config = Configuration(base.resources.configuration)
+        // Use an empty Configuration override so uiMode (system Dark Mode) is never frozen.
+        val config = Configuration()
         config.setLocales(LocaleList(targetLocale))
         config.setLayoutDirection(targetLocale)
         return base.createConfigurationContext(config)
@@ -122,10 +123,14 @@ object AppLanguageManager {
         val targetLocale = resolveEffectiveLocale(context)
         applyDefaultLocale(targetLocale)
         val resources = context.resources
-        val config = Configuration(resources.configuration)
-        config.setLocales(LocaleList(targetLocale))
-        config.setLayoutDirection(targetLocale)
-        resources.updateConfiguration(config, resources.displayMetrics)
+        val current = resources.configuration
+        val currentFirst = if (!current.locales.isEmpty) current.locales.get(0) else null
+        if (currentFirst != targetLocale) {
+            val config = Configuration(current)
+            config.setLocales(LocaleList(targetLocale))
+            config.setLayoutDirection(targetLocale)
+            resources.updateConfiguration(config, resources.displayMetrics)
+        }
         return targetLocale
     }
 }

@@ -34,7 +34,7 @@ class BackupFileUtilsTest {
 
     @Test
     fun `validates sqlite database header and rejects non-sqlite or truncated files`() {
-        val tempDir = createTempDir(prefix = "tomato-backup-test")
+        val tempDir = java.nio.file.Files.createTempDirectory("tomato-backup-test").toFile()
         try {
             val validFile = File(tempDir, "valid.db")
             val validBytes = ByteArray(128)

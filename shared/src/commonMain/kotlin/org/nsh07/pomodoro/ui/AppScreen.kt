@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -20,17 +21,20 @@ package org.nsh07.pomodoro.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -38,40 +42,31 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.FloatingToolbarDefaults.ScreenOffset
-import androidx.compose.material3.FloatingToolbarExitDirection
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -83,9 +78,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,7 +93,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
-import androidx.window.core.layout.WindowSizeClass
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -107,7 +106,8 @@ import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsAction
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
 import org.nsh07.pomodoro.ui.statsScreen.StatsScreenRoot
 import org.nsh07.pomodoro.ui.statsScreen.viewModel.StatsViewModel
-import org.nsh07.pomodoro.ui.theme.SeededTheme
+import org.nsh07.pomodoro.ui.theme.CustomColors
+import org.nsh07.pomodoro.ui.theme.LocalDarkTheme
 import org.nsh07.pomodoro.ui.timerScreen.AlarmDialog
 import org.nsh07.pomodoro.ui.timerScreen.AmbientSoundBottomSheet
 import org.nsh07.pomodoro.ui.timerScreen.TimerScreen
@@ -132,13 +132,14 @@ import tomato.shared.generated.resources.timer
 import tomato.shared.generated.resources.timer_filled
 import tomato.shared.generated.resources.timer_outlined
 import java.time.LocalDate
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppScreen(
     isAODEnabled: Boolean,
     modifier: Modifier = Modifier,
+    onCheckForUpdates: (() -> Unit)? = null,
+    updateHost: @Composable (isHomeSettled: Boolean) -> Unit = {},
     flavorUI: FlavorUI = koinInject(),
     timerViewModel: TimerViewModel = koinViewModel(),
     settingsViewModel: SettingsViewModel = koinViewModel(),
@@ -156,6 +157,7 @@ fun AppScreen(
     val isPlus by settingsViewModel.isPlus.collectAsStateWithLifecycle()
 
     val haptic = LocalHapticFeedback.current
+    val isDark = LocalDarkTheme.current
     var showGoalAchievedBanner by remember { mutableStateOf(false) }
     var showTasksSheet by remember { mutableStateOf(false) }
     var showAmbientSheet by remember { mutableStateOf(false) }
@@ -175,14 +177,10 @@ fun AppScreen(
 
     val layoutDirection = LocalLayoutDirection.current
     val motionScheme = motionScheme
-    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     val systemBarsInsets = WindowInsets.systemBars.asPaddingValues()
     val cutoutInsets = WindowInsets.displayCutout.asPaddingValues()
 
     val backStack = timerViewModel.rootBackstack
-    val toolbarScrollBehavior = FloatingToolbarDefaults.exitAlwaysScrollBehavior(
-        FloatingToolbarExitDirection.Bottom
-    )
 
     val mainScreens = remember {
         listOf(
@@ -210,133 +208,137 @@ fun AppScreen(
     var showPaywall by remember { mutableStateOf(false) }
     val setShowPaywall = remember { { show: Boolean -> showPaywall = show } }
 
+    val isHomeSettled by remember {
+        derivedStateOf {
+            backStack.lastOrNull() == Screen.Timer &&
+                !uiState.alarmRinging &&
+                !showTasksSheet &&
+                !showAmbientSheet &&
+                !showEarlyFinishNoteDialog &&
+                !showPaywall
+        }
+    }
+
     CompositionLocalProvider(
         LocalIsPlus provides isPlus,
         LocalSetShowPaywall provides setShowPaywall
     ) {
         Scaffold(
+            containerColor = colorScheme.background,
             contentWindowInsets = LocalContentWindowInsets.current(),
             bottomBar = {
                 AnimatedVisibility(
-                    backStack.last() !is Screen.AOD,
+                    visible = backStack.last() !is Screen.AOD,
                     enter = slideInVertically(motionScheme.slowSpatialSpec()) { it },
                     exit = slideOutVertically(motionScheme.slowSpatialSpec()) { it }
                 ) {
-                    val wide = remember {
-                        windowSizeClass.isWidthAtLeastBreakpoint(
-                            WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND
-                        )
-                    }
+                    val ceramicSurface = CustomColors.ceramicSurface
+                    val ceramicBorder = CustomColors.ceramicBorder
+                    val shadowTint = CustomColors.ceramicShadowColor
+                    val activePillBg = colorScheme.primaryContainer
+                    val activeContent = colorScheme.primary
+                    val inactiveContent = colorScheme.onSurfaceVariant
 
-                    SeededTheme(currentTopic.color) {
-                        val colorScheme = colorScheme
-                        val focusFraction by animateFloatAsState(
-                            if (uiState.timerMode == TimerMode.FOCUS) 0f else 1f
-                        )
-                        val primary = lerp(colorScheme.primary, colorScheme.tertiary, focusFraction)
-                        val onPrimary =
-                            lerp(colorScheme.onPrimary, colorScheme.onTertiary, focusFraction)
-                        val primaryContainer =
-                            lerp(
-                                colorScheme.primaryContainer,
-                                colorScheme.tertiaryContainer,
-                                focusFraction
+                    // Style D floating ceramic rounded pill dock
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = cutoutInsets.calculateStartPadding(layoutDirection) + 20.dp,
+                                end = cutoutInsets.calculateEndPadding(layoutDirection) + 20.dp,
+                                top = 8.dp,
+                                bottom = systemBarsInsets.calculateBottomPadding() + 12.dp
                             )
-                        val onPrimaryContainer =
-                            lerp(
-                                colorScheme.onPrimaryContainer,
-                                colorScheme.onTertiaryContainer,
-                                focusFraction
-                            )
-
-                        Box(
-                            Modifier
+                            .zIndex(1f)
+                    ) {
+                        Surface(
+                            color = ceramicSurface,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, ceramicBorder),
+                            modifier = Modifier
+                                .widthIn(max = 360.dp)
                                 .fillMaxWidth()
-                                .padding(
-                                    start = cutoutInsets.calculateStartPadding(layoutDirection),
-                                    end = cutoutInsets.calculateEndPadding(layoutDirection)
-                                ),
-                            Alignment.Center
+                                .height(64.dp)
+                                .shadow(
+                                    elevation = if (isDark) 6.dp else 14.dp,
+                                    shape = CircleShape,
+                                    ambientColor = shadowTint.copy(alpha = 0.20f),
+                                    spotColor = shadowTint.copy(alpha = 0.24f)
+                                )
                         ) {
-                            HorizontalFloatingToolbar(
-                                expanded = true,
-                                scrollBehavior = toolbarScrollBehavior,
-                                colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(
-                                    toolbarContainerColor = primaryContainer,
-                                    toolbarContentColor = onPrimaryContainer
-                                ),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
-                                    .padding(
-                                        top = ScreenOffset,
-                                        bottom = systemBarsInsets.calculateBottomPadding()
-                                                + ScreenOffset
-                                    )
-                                    .zIndex(1f)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
                             ) {
                                 mainScreens.fastForEach { item ->
-                                    val selected by remember { derivedStateOf { backStack.lastOrNull() == item.route } }
-                                    TooltipBox(
-                                        positionProvider =
-                                            TooltipDefaults.rememberTooltipPositionProvider(
-                                                TooltipAnchorPosition.Above
-                                            ),
-                                        tooltip = { PlainTooltip { Text(stringResource(item.label)) } },
-                                        state = rememberTooltipState()
-                                    ) {
-                                        ToggleButton(
-                                            checked = selected,
-                                            onCheckedChange = if (!selected) {
-                                                {
-                                                    if (item.route != Screen.Timer) { // Ensure the backstack does not accumulate screens
-                                                        if (backStack.size < 2) backStack.add(item.route)
-                                                        else backStack[1] = item.route
+                                    val selected by remember {
+                                        derivedStateOf { backStack.lastOrNull() == item.route }
+                                    }
+                                    val pillColor by animateColorAsState(
+                                        targetValue = if (selected) activePillBg else Color.Transparent,
+                                        animationSpec = tween(220)
+                                    )
+                                    val itemTint by animateColorAsState(
+                                        targetValue = if (selected) activeContent else inactiveContent,
+                                        animationSpec = tween(200)
+                                    )
+
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(26.dp))
+                                            .background(pillColor)
+                                            .clickable(
+                                                role = Role.Tab,
+                                                onClick = {
+                                                    if (!selected) {
+                                                        if (item.route != Screen.Timer) {
+                                                            if (backStack.size < 2) backStack.add(item.route)
+                                                            else backStack[1] = item.route
+                                                        } else {
+                                                            if (backStack.size > 1) backStack.removeAt(1)
+                                                        }
                                                     } else {
-                                                        if (backStack.size > 1) backStack.removeAt(1)
+                                                        item.onNavigateHome()
                                                     }
                                                 }
-                                            } else {
-                                                { item.onNavigateHome() }
-                                            },
-                                            colors = ToggleButtonDefaults.toggleButtonColors(
-                                                containerColor = primaryContainer,
-                                                contentColor = onPrimaryContainer,
-                                                checkedContainerColor = primary,
-                                                checkedContentColor = onPrimary
-                                            ),
-                                            shapes = ToggleButtonDefaults.shapes(
-                                                CircleShape,
-                                                CircleShape,
-                                                CircleShape
-                                            ),
-                                            modifier = Modifier.height(56.dp)
+                                            )
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Crossfade(selected) {
-                                                    if (it) Icon(
-                                                        painterResource(item.selectedIcon),
-                                                        stringResource(item.label)
-                                                    )
-                                                    else Icon(
-                                                        painterResource(item.unselectedIcon),
-                                                        stringResource(item.label)
-                                                    )
-                                                }
-                                                AnimatedVisibility(
-                                                    visible = selected || wide,
-                                                    enter = expandHorizontally(motionScheme.defaultSpatialSpec()),
-                                                    exit = shrinkHorizontally(motionScheme.defaultSpatialSpec())
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(item.label),
-                                                        fontSize = 16.sp,
-                                                        lineHeight = 24.sp,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Clip,
-                                                        modifier = Modifier.padding(start = ButtonDefaults.IconSpacing)
-                                                    )
-                                                }
+                                            Crossfade(
+                                                targetState = selected,
+                                                animationSpec = tween(180)
+                                            ) { isSel ->
+                                                Icon(
+                                                    painter = painterResource(
+                                                        if (isSel) item.selectedIcon else item.unselectedIcon
+                                                    ),
+                                                    contentDescription = stringResource(item.label),
+                                                    tint = itemTint,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
                                             }
+                                            Text(
+                                                text = stringResource(item.label),
+                                                style = typography.labelSmall.copy(
+                                                    fontSize = 11.5.sp,
+                                                    lineHeight = 14.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = itemTint,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Clip
+                                            )
                                         }
                                     }
                                 }
@@ -434,7 +436,10 @@ fun AppScreen(
                         }
 
                         entry<Screen.Settings.Main> {
-                            SettingsScreenRoot(contentPadding = contentPadding)
+                            SettingsScreenRoot(
+                                contentPadding = contentPadding,
+                                onCheckForUpdates = onCheckForUpdates
+                            )
                         }
 
                         entry<Screen.Stats.Main> {
@@ -463,9 +468,8 @@ fun AppScreen(
                 Surface(
                     color = colorScheme.primary,
                     contentColor = colorScheme.onPrimary,
-                    shape = shapes.extraLarge,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 6.dp,
+                    shape = CircleShape,
+                    shadowElevation = 8.dp,
                     modifier = Modifier.clickable { showGoalAchievedBanner = false }
                 ) {
                     Row(
@@ -511,6 +515,7 @@ fun AppScreen(
             var earlyNote by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = { showEarlyFinishNoteDialog = false },
+                containerColor = CustomColors.ceramicSurface,
                 title = { Text(stringResource(Res.string.quick_note_dialog_title)) },
                 text = {
                     OutlinedTextField(
@@ -573,6 +578,8 @@ fun AppScreen(
         ) {
             flavorUI.tomatoPlusPaywallDialog(isPlus) { showPaywall = false }
         }
+
+        updateHost(isHomeSettled)
     }
 }
 
