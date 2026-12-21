@@ -37,17 +37,22 @@ import org.koin.plugin.module.dsl.viewModel
 import org.nsh07.pomodoro.BuildKonfig
 import org.nsh07.pomodoro.billing.BillingManager
 import org.nsh07.pomodoro.data.AppDatabase
+import org.nsh07.pomodoro.data.AppFocusSessionRepository
 import org.nsh07.pomodoro.data.AppPreferenceRepository
 import org.nsh07.pomodoro.data.AppStatRepository
+import org.nsh07.pomodoro.data.AppTodayTaskRepository
 import org.nsh07.pomodoro.data.AppTopicRepository
 import org.nsh07.pomodoro.data.BackupRestoreManager
 import org.nsh07.pomodoro.data.DesktopBackupRestoreManager
+import org.nsh07.pomodoro.data.FocusSessionRepository
 import org.nsh07.pomodoro.data.MIGRATION_2_3
 import org.nsh07.pomodoro.data.PreferenceRepository
 import org.nsh07.pomodoro.data.SeedDefaultTopicCallback
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.data.StateRepository
+import org.nsh07.pomodoro.data.TodayTaskRepository
 import org.nsh07.pomodoro.data.TopicRepository
+import org.nsh07.pomodoro.service.DailyReminderController
 import org.nsh07.pomodoro.service.TimerHelper
 import org.nsh07.pomodoro.service.TimerManager
 import org.nsh07.pomodoro.timer.DesktopTimerHelper
@@ -64,6 +69,8 @@ val dbModule = module {
     single { get<AppDatabase>().statDao() }
     single { get<AppDatabase>().topicDao() }
     single { get<AppDatabase>().systemDao() }
+    single { get<AppDatabase>().focusSessionDao() }
+    single { get<AppDatabase>().todayTaskDao() }
 }
 
 val viewModels = module {
@@ -85,10 +92,20 @@ val servicesModule = module {
     single<AppInfo> { create(::createAppInfo) }
     single<AppStatRepository>() bind StatRepository::class
     single<AppTopicRepository>() bind TopicRepository::class
+    single<AppFocusSessionRepository>() bind FocusSessionRepository::class
+    single<AppTodayTaskRepository>() bind TodayTaskRepository::class
     single<AppPreferenceRepository>() bind PreferenceRepository::class
+    single<DailyReminderController> { DailyReminderController.None }
     single<StateRepository>()
     single<DesktopTimerHelper>() bind TimerHelper::class
-    single<TimerManager> { TimerManager(get(), get(), { System.nanoTime() / 1_000_000L }) }
+    single<TimerManager> {
+        TimerManager(
+            get(),
+            get(),
+            { System.nanoTime() / 1_000_000L },
+            focusSessionRepository = get()
+        )
+    }
 
     single<ActivityCallbacks>()
 }

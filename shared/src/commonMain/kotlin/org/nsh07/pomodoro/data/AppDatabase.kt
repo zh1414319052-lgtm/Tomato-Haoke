@@ -23,10 +23,19 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 @Database(
-    entities = [IntPreference::class, BooleanPreference::class, StringPreference::class, Stat::class, Topic::class],
-    version = 3,
+    entities = [
+        IntPreference::class,
+        BooleanPreference::class,
+        StringPreference::class,
+        Stat::class,
+        Topic::class,
+        FocusSession::class,
+        TodayTask::class
+    ],
+    version = 4,
     autoMigrations = [
-        AutoMigration(from = 1, to = 2)
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 3, to = 4)
     ]
 )
 @TypeConverters(LocalDateConverter::class, ComposeColorConverter::class)
@@ -35,4 +44,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun statDao(): StatDao
     abstract fun topicDao(): TopicDao
     abstract fun systemDao(): SystemDao
+    abstract fun focusSessionDao(): FocusSessionDao
+    abstract fun todayTaskDao(): TodayTaskDao
 }

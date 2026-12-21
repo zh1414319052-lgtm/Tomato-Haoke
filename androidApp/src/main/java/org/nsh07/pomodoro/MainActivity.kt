@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.nsh07.pomodoro.data.StateRepository
 import org.nsh07.pomodoro.di.ActivityCallbacks
+import org.nsh07.pomodoro.service.FlipToFocusController
 import org.nsh07.pomodoro.service.TimerManager
 import org.nsh07.pomodoro.service.TimerService
 import org.nsh07.pomodoro.ui.AppScreen
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private val activityCallbacks: ActivityCallbacks by inject()
 
     private val timerManager: TimerManager by inject()
+    private val flipToFocusController: FlipToFocusController by inject()
     private var appliedLocale: Locale? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -89,6 +91,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(colorScheme) {
                     stateRepository.colorScheme = colorScheme
                 }
+                LaunchedEffect(settingsState.flipToFocusEnabled) {
+                    flipToFocusController.refresh()
+                }
 
                 AppScreen(isAODEnabled = settingsState.aodEnabled)
             }
@@ -104,6 +109,16 @@ class MainActivity : ComponentActivity() {
         }
         AppLanguageManager.applyDefaultLocale(expectedLocale)
         resumeStoredTimer()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        flipToFocusController.acquire()
+    }
+
+    override fun onPause() {
+        flipToFocusController.release()
+        super.onPause()
     }
 
     /** Restores the stored session, and hands it to [TimerService] if it is still running */

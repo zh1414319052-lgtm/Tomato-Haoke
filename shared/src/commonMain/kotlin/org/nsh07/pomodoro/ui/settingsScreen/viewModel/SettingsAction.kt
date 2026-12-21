@@ -42,6 +42,18 @@ sealed interface SettingsAction {
     data class SaveVibrationOffDuration(val duration: Long) : SettingsAction
     data class SaveVibrationAmplitude(val amplitude: Int) : SettingsAction
 
+    data class SaveAmbientSound(val sound: String) : SettingsAction
+    data class SaveAmbientVolume(val volume: Float) : SettingsAction
+    data class SaveAmbientPauseOnBreak(val enabled: Boolean) : SettingsAction
+    data class SaveAmbientMixWithMusic(val enabled: Boolean) : SettingsAction
+
+    data class SaveFlipToFocusEnabled(val enabled: Boolean) : SettingsAction
+    data class SaveQuickNotePromptEnabled(val enabled: Boolean) : SettingsAction
+
+    data class SaveDailyReminderEnabled(val enabled: Boolean) : SettingsAction
+    data class SaveDailyReminderTime(val hour: Int, val minute: Int) : SettingsAction
+    data class SaveLastGoalCelebratedDate(val dateIso: String) : SettingsAction
+
     data class CreateTopic(val topic: Topic, val setAsCurrent: Boolean = false) : SettingsAction
     data class DeleteTopic(val topic: Topic, val deleteStats: Boolean) : SettingsAction
     data class SetEditingTopic(val topic: Topic) : SettingsAction

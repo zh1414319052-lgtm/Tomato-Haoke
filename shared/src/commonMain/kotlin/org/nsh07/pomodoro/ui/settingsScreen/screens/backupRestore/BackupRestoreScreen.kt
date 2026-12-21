@@ -61,6 +61,8 @@ import org.nsh07.pomodoro.data.InvalidBackupFileException
 import org.nsh07.pomodoro.ui.mergePaddingValues
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreState
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreViewModel
+import org.nsh07.pomodoro.ui.statsScreen.rememberCsvExportLauncher
+import org.nsh07.pomodoro.ui.statsScreen.viewModel.StatsViewModel
 import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
@@ -77,6 +79,9 @@ import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.backup_and_restore
 import tomato.shared.generated.resources.backup_desc
 import tomato.shared.generated.resources.backup_failed
+import tomato.shared.generated.resources.csv_export_action
+import tomato.shared.generated.resources.csv_export_desc
+import tomato.shared.generated.resources.monitoring
 import tomato.shared.generated.resources.restore
 import tomato.shared.generated.resources.restore_desc
 import tomato.shared.generated.resources.restore_failed
@@ -89,10 +94,12 @@ fun BackupRestoreScreen(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: BackupRestoreViewModel = koinViewModel()
+    viewModel: BackupRestoreViewModel = koinViewModel(),
+    statsViewModel: StatsViewModel = koinViewModel()
 ) {
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val exportCsvLauncher = rememberCsvExportLauncher(statsViewModel::buildExportCsv)
 
     var showDialog by remember { mutableIntStateOf(0) }
 
@@ -243,7 +250,7 @@ fun BackupRestoreScreen(
                         supportingContent = { Text(stringResource(Res.string.backup_desc)) },
                         leadingContent = { Icon(painterResource(Res.drawable.backup), null) },
                         selected = showDialog == 1,
-                        shapes = segmentedListItemShapes(0, 2),
+                        shapes = segmentedListItemShapes(0, 3),
                         colors = listItemColors
                     )
                 }
@@ -258,7 +265,17 @@ fun BackupRestoreScreen(
                         supportingContent = { Text(stringResource(Res.string.restore_desc)) },
                         leadingContent = { Icon(painterResource(Res.drawable.restore), null) },
                         selected = showDialog == 2,
-                        shapes = segmentedListItemShapes(1, 2),
+                        shapes = segmentedListItemShapes(1, 3),
+                        colors = listItemColors
+                    )
+                }
+                item {
+                    SegmentedListItem(
+                        onClick = exportCsvLauncher,
+                        content = { Text(stringResource(Res.string.csv_export_action)) },
+                        supportingContent = { Text(stringResource(Res.string.csv_export_desc)) },
+                        leadingContent = { Icon(painterResource(Res.drawable.monitoring), null) },
+                        shapes = segmentedListItemShapes(2, 3),
                         colors = listItemColors
                     )
                 }

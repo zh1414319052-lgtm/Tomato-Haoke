@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -47,8 +49,11 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,12 +77,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.nsh07.pomodoro.data.AmbientSoundType
 import org.nsh07.pomodoro.ui.LocalIsPlus
 import org.nsh07.pomodoro.ui.mergePaddingValues
 import org.nsh07.pomodoro.ui.performConfirm
 import org.nsh07.pomodoro.ui.performToggle
+import org.nsh07.pomodoro.ui.rememberRequestNotificationPermissionCallback
 import org.nsh07.pomodoro.ui.rememberRingtoneNameProviderCallback
 import org.nsh07.pomodoro.ui.rememberRingtonePickerLauncherCallback
+import org.nsh07.pomodoro.ui.timerScreen.AmbientSoundBottomSheet
+import org.nsh07.pomodoro.ui.timerScreen.labelRes
+import org.nsh07.pomodoro.utils.androidSdkVersionAtLeast
 import org.nsh07.pomodoro.ui.settingsScreen.SYSTEM_DEFAULT_AMPLITUDE
 import org.nsh07.pomodoro.ui.settingsScreen.SettingsSwitchItem
 import org.nsh07.pomodoro.ui.settingsScreen.components.PlusDivider
@@ -103,12 +113,18 @@ import tomato.shared.generated.resources.alarm
 import tomato.shared.generated.resources.alarm_desc
 import tomato.shared.generated.resources.alarm_on
 import tomato.shared.generated.resources.alarm_sound
+import tomato.shared.generated.resources.ambient_sound_title
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.arrow_forward_big
 import tomato.shared.generated.resources.back
 import tomato.shared.generated.resources.bolt
+import tomato.shared.generated.resources.cancel
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
+import tomato.shared.generated.resources.clocks
+import tomato.shared.generated.resources.daily_reminder_desc
+import tomato.shared.generated.resources.daily_reminder_time_label
+import tomato.shared.generated.resources.daily_reminder_title
 import tomato.shared.generated.resources.duration
 import tomato.shared.generated.resources.gap
 import tomato.shared.generated.resources.media_volume_for_alarm
@@ -119,6 +135,7 @@ import tomato.shared.generated.resources.mobile_vibrate
 import tomato.shared.generated.resources.music_note
 import tomato.shared.generated.resources.play
 import tomato.shared.generated.resources.restore_default
+import tomato.shared.generated.resources.save
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.sound
 import tomato.shared.generated.resources.stop
@@ -152,7 +169,10 @@ fun AlarmSettings(
 
     var alarmName by remember { mutableStateOf("...") }
     var vibrationPlaying by remember { mutableStateOf(false) }
+    var showAmbientSheet by remember { mutableStateOf(false) }
+    var showReminderTimeDialog by remember { mutableStateOf(false) }
     val msFormat = stringResource(Res.string.milliseconds_format)
+    val requestNotificationPermission = rememberRequestNotificationPermissionCallback()
 
     val ringtoneNameProviderCallback = rememberRingtoneNameProviderCallback()
     val ringtonePickerLauncherCallback = rememberRingtonePickerLauncherCallback(
@@ -354,6 +374,90 @@ fun AlarmSettings(
                         }
                 }
 
+                item { Spacer(Modifier.height(12.dp)) }
+
+                // Offline ambient soundscape control
+                item {
+                    val currentAmbient = AmbientSoundType.fromKey(settingsState.ambientSound)
+                    val ambientSubtitle = if (currentAmbient == AmbientSoundType.NONE) {
+                        stringResource(currentAmbient.labelRes())
+                    } else {
+                        "${stringResource(currentAmbient.labelRes())} · ${(settingsState.ambientVolume * 100f).roundToInt()}%"
+                    }
+                    SegmentedListItem(
+                        onClick = { showAmbientSheet = true },
+                        leadingContent = { Icon(painterResource(Res.drawable.airwave), null) },
+                        content = { Text(stringResource(Res.string.ambient_sound_title)) },
+                        supportingContent = { Text(ambientSubtitle) },
+                        trailingContent = { Icon(painterResource(Res.drawable.arrow_forward_big), null) },
+                        colors = listItemColors,
+                        shapes = segmentedListItemShapes(0, 1)
+                    )
+                }
+
+                item { Spacer(Modifier.height(12.dp)) }
+
+                // Daily focus reminder toggle + time picker
+                item {
+                    SegmentedListItem(
+                        onClick = {
+                            val next = !settingsState.dailyReminderEnabled
+                            haptic.performToggle(next)
+                            if (next && androidSdkVersionAtLeast(33)) {
+                                requestNotificationPermission()
+                            }
+                            onAction(SettingsAction.SaveDailyReminderEnabled(next))
+                        },
+                        leadingContent = { Icon(painterResource(Res.drawable.clocks), null) },
+                        content = { Text(stringResource(Res.string.daily_reminder_title)) },
+                        supportingContent = { Text(stringResource(Res.string.daily_reminder_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = settingsState.dailyReminderEnabled,
+                                onCheckedChange = { next ->
+                                    haptic.performToggle(next)
+                                    if (next && androidSdkVersionAtLeast(33)) {
+                                        requestNotificationPermission()
+                                    }
+                                    onAction(SettingsAction.SaveDailyReminderEnabled(next))
+                                },
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (settingsState.dailyReminderEnabled) Res.drawable.check
+                                            else Res.drawable.clear
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    )
+                                },
+                                colors = switchColors
+                            )
+                        },
+                        colors = listItemColors,
+                        shapes = segmentedListItemShapes(0, if (settingsState.dailyReminderEnabled) 2 else 1)
+                    )
+                }
+
+                if (settingsState.dailyReminderEnabled) {
+                    item {
+                        val reminderTimeText = String.format(
+                            "%02d:%02d",
+                            settingsState.dailyReminderHour,
+                            settingsState.dailyReminderMinute
+                        )
+                        SegmentedListItem(
+                            onClick = { showReminderTimeDialog = true },
+                            leadingContent = { Icon(painterResource(Res.drawable.alarm), null) },
+                            content = { Text(stringResource(Res.string.daily_reminder_time_label)) },
+                            supportingContent = { Text(reminderTimeText) },
+                            trailingContent = { Icon(painterResource(Res.drawable.arrow_forward_big), null) },
+                            colors = listItemColors,
+                            shapes = segmentedListItemShapes(1, 2)
+                        )
+                    }
+                }
+
                 if (hasVibrator) {
                     if (!isPlus) item { PlusDivider() }
                     else item { Spacer(Modifier.height(12.dp)) }
@@ -483,6 +587,47 @@ fun AlarmSettings(
 
                 item { Spacer(Modifier.height(14.dp)) }
             }
+        }
+
+        if (showAmbientSheet) {
+            AmbientSoundBottomSheet(
+                settingsState = settingsState,
+                onAction = onAction,
+                onDismiss = { showAmbientSheet = false }
+            )
+        }
+
+        if (showReminderTimeDialog) {
+            val timeState = rememberTimePickerState(
+                initialHour = settingsState.dailyReminderHour,
+                initialMinute = settingsState.dailyReminderMinute,
+                is24Hour = true
+            )
+            AlertDialog(
+                onDismissRequest = { showReminderTimeDialog = false },
+                title = { Text(stringResource(Res.string.daily_reminder_time_label)) },
+                text = { TimePicker(state = timeState) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onAction(
+                                SettingsAction.SaveDailyReminderTime(
+                                    timeState.hour,
+                                    timeState.minute
+                                )
+                            )
+                            showReminderTimeDialog = false
+                        }
+                    ) {
+                        Text(stringResource(Res.string.save))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showReminderTimeDialog = false }) {
+                        Text(stringResource(Res.string.cancel))
+                    }
+                }
+            )
         }
     }
 }

@@ -51,6 +51,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.inject
 import org.koin.core.component.KoinComponent
 import org.nsh07.pomodoro.R
+import org.nsh07.pomodoro.data.AmbientSoundType
 import org.nsh07.pomodoro.data.StateRepository
 import org.nsh07.pomodoro.di.ActivityCallbacks
 import org.nsh07.pomodoro.qsTile.TomatoQSTileService
@@ -71,6 +72,8 @@ class TimerService : Service(), KoinComponent {
     private val notificationManagerService: NotificationManager by inject()
     private val notificationBuilder: NotificationCompat.Builder by inject()
     private val activityCallbacks: ActivityCallbacks by inject()
+    private val ambientSoundEngine: AmbientSoundEngine by inject()
+    private val flipToFocusController: FlipToFocusController by inject()
     private val _timerState by lazy { stateRepository.timerState }
     private val _settingsState by lazy { stateRepository.settingsState }
 
@@ -111,6 +114,7 @@ class TimerService : Service(), KoinComponent {
         super.onCreate()
         AppLanguageManager.applyToResources(this)
         updateProgressSegments()
+        flipToFocusController.acquire()
         isRunning = true
     }
 
@@ -131,6 +135,8 @@ class TimerService : Service(), KoinComponent {
             }
         }
         setDoNotDisturb(false)
+        ambientSoundEngine.stop()
+        flipToFocusController.release()
         notificationManager.cancel(1)
         releaseAlarmPlayer()
         super.onDestroy()
@@ -147,9 +153,12 @@ class TimerService : Service(), KoinComponent {
         // one that exists only to carry this action
         val wasForeground = foreground
 
-        // RESUME arrives through plain startService(), and promotes only if a session needs it
-        if (action != Actions.RESUME.toString() && action != Actions.UPDATE_ALARM_TONE.toString())
-            startForegroundService()
+        // RESUME / UPDATE_AMBIENT_SOUND arrive through plain startService(), and promote only if needed
+        if (
+            action != Actions.RESUME.toString() &&
+            action != Actions.UPDATE_ALARM_TONE.toString() &&
+            action != Actions.UPDATE_AMBIENT_SOUND.toString()
+        ) startForegroundService()
 
         // Every action below changes the timer, so none may run before the stored session is back
         when (action) {
@@ -203,6 +212,66 @@ class TimerService : Service(), KoinComponent {
             Actions.STOP_ALARM.toString() -> stopAlarm()
 
             Actions.UPDATE_ALARM_TONE.toString() -> updateAlarmTone()
+
+            Actions.UPDATE_AMBIENT_SOUND.toString() -> syncAmbientSound()
+
+            Actions.EXTEND.toString() -> skipScope.launch {
+                timerManager.awaitRestore()
+                val delta = intent.getLongExtra(EXTRA_DELTA_MS, DEFAULT_EXTENSION_MS)
+                timerManager.extendCurrentInterval(delta) {
+                    updateProgressSegments()
+                    showTimerNotification(
+                        stateRepository.time.value.toInt(),
+                        paused = !_timerState.value.timerRunning
+                    )
+                    updateWidget()
+                }
+            }
+
+            Actions.EXTEND_AFTER_ALARM.toString() -> skipScope.launch {
+                timerManager.awaitRestore()
+                val delta = intent.getLongExtra(EXTRA_DELTA_MS, DEFAULT_EXTENSION_MS)
+                stopAlarmResourcesOnly()
+                val localized = AppLanguageManager.localizedContext(this@TimerService)
+                timerManager.extendAfterFocusExpiry(
+                    deltaMs = delta,
+                    scope = timerScope,
+                    onTick = ::onTimerTick,
+                    onTimerExpired = { showTimerNotification(0, paused = true, complete = true) },
+                    onSkipComplete = ::onIntervalAdvanced,
+                    setDoNotDisturb = ::setDoNotDisturb,
+                    onStarted = {
+                        updateProgressSegments()
+                        notificationBuilder.clearActions().addTimerActions(
+                            localized, localized.getString(R.string.stop)
+                        )
+                        showTimerNotification(stateRepository.time.value.toInt(), paused = false)
+                        syncAmbientSound()
+                        updateWidget()
+                        updateQSTile()
+                    }
+                )
+            }
+
+            Actions.FINISH_FOCUS_EARLY.toString() -> skipScope.launch {
+                timerManager.awaitRestore()
+                val localized = AppLanguageManager.localizedContext(this@TimerService)
+                timerManager.finishFocusEarly(
+                    onStart = {
+                        notificationBuilder.clearActions().addTimerActions(
+                            localized, localized.getString(R.string.start)
+                        )
+                        showTimerNotification(0, paused = true, complete = false)
+                    },
+                    onCompletion = {
+                        onIntervalAdvanced()
+                        showTimerNotification(stateRepository.time.value.toInt(), paused = true)
+                        syncAmbientSound()
+                        updateQSTile()
+                    },
+                    setDoNotDisturb = ::setDoNotDisturb
+                )
+            }
         }
         return START_NOT_STICKY
     }
@@ -223,6 +292,7 @@ class TimerService : Service(), KoinComponent {
             setDoNotDisturb = ::setDoNotDisturb
         )
         updateQSTile()
+        syncAmbientSound()
 
         return true
     }
@@ -239,6 +309,7 @@ class TimerService : Service(), KoinComponent {
     private suspend fun onIntervalAdvanced() {
         updateProgressSegments()
         updateWidget()
+        syncAmbientSound()
     }
 
     private fun toggleTimer() {
@@ -251,17 +322,22 @@ class TimerService : Service(), KoinComponent {
                     localized, localized.getString(R.string.start)
                 )
                 showTimerNotification(remainingTime.toInt(), paused = true)
+                syncAmbientSound()
             },
             onStart = {
                 notificationBuilder.clearActions().addTimerActions(
                     localized, localized.getString(R.string.stop)
                 )
+                syncAmbientSound()
             },
             onTick = ::onTimerTick,
             onTimerExpired = { showTimerNotification(0, paused = true, complete = true) },
             onSkipComplete = ::onIntervalAdvanced,
             setDoNotDisturb = ::setDoNotDisturb,
-            onStateChanged = ::updateQSTile
+            onStateChanged = {
+                updateQSTile()
+                syncAmbientSound()
+            }
         )
     }
 
@@ -280,7 +356,7 @@ class TimerService : Service(), KoinComponent {
         if (complete) notificationBuilder.clearActions().addStopAlarmAction(localized)
 
         val totalTime = when (timerState.timerMode) {
-            TimerMode.FOCUS -> currentTopic.focusTime.toInt()
+            TimerMode.FOCUS -> timerState.totalTime.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             TimerMode.SHORT_BREAK -> currentTopic.shortBreakTime.toInt()
             else -> currentTopic.longBreakTime.toInt()
         }
@@ -343,6 +419,7 @@ class TimerService : Service(), KoinComponent {
         )
 
         if (complete) {
+            ambientSoundEngine.stop()
             startAlarm()
             _timerState.update { currentState ->
                 currentState.copy(alarmRinging = true)
@@ -596,8 +673,37 @@ class TimerService : Service(), KoinComponent {
         }
     }
 
+    private fun stopAlarmResourcesOnly() {
+        val settingsState = _settingsState.value
+        autoAlarmStopJob?.cancel()
+        autoAlarmStopJob = null
+        releaseAlarmPlayer()
+        if (settingsState.vibrateEnabled) {
+            runCatching { vibrator.cancel() }
+        }
+        activityCallbacks.activityTurnScreenOn(false)
+    }
+
+    private fun syncAmbientSound() {
+        val settings = _settingsState.value
+        val state = _timerState.value
+        val soundType = AmbientSoundType.fromKey(settings.ambientSound)
+        val shouldPlay = soundType != AmbientSoundType.NONE &&
+            state.timerRunning &&
+            !state.alarmRinging &&
+            (state.timerMode == TimerMode.FOCUS || !settings.ambientPauseOnBreak)
+
+        ambientSoundEngine.sync(
+            shouldPlay = shouldPlay,
+            soundType = soundType,
+            volume = settings.ambientVolume,
+            mixWithBackgroundMusic = settings.ambientMixWithMusic
+        )
+    }
+
     private fun stopForegroundService() {
         foreground = false
+        ambientSoundEngine.stop()
         notificationManager.cancel(1)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -609,10 +715,14 @@ class TimerService : Service(), KoinComponent {
     }
 
     enum class Actions {
-        TOGGLE, SKIP, RESET, UNDO_RESET, EXPIRE, RESUME, STOP_ALARM, UPDATE_ALARM_TONE
+        TOGGLE, SKIP, RESET, UNDO_RESET, EXPIRE, RESUME, STOP_ALARM, UPDATE_ALARM_TONE,
+        UPDATE_AMBIENT_SOUND, EXTEND, EXTEND_AFTER_ALARM, FINISH_FOCUS_EARLY
     }
 
     companion object {
+        const val EXTRA_DELTA_MS = "extra_delta_ms"
+        const val DEFAULT_EXTENSION_MS = 5 * 60 * 1000L
+
         /** Whether a service is up to tick the timer */
         var isRunning = false
             private set

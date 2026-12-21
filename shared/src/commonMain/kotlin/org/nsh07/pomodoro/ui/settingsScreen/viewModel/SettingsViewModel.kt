@@ -43,6 +43,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.nsh07.pomodoro.billing.BillingManager
+import org.nsh07.pomodoro.data.FocusSessionRepository
 import org.nsh07.pomodoro.data.PreferenceRepository
 import org.nsh07.pomodoro.data.Stat
 import org.nsh07.pomodoro.data.StatRepository
@@ -51,6 +52,7 @@ import org.nsh07.pomodoro.data.Topic
 import org.nsh07.pomodoro.data.Topic.Companion.defaultTopic
 import org.nsh07.pomodoro.data.TopicRepository
 import org.nsh07.pomodoro.data.TopicShape
+import org.nsh07.pomodoro.service.DailyReminderController
 import org.nsh07.pomodoro.service.TimerHelper
 import org.nsh07.pomodoro.ui.Screen
 import org.nsh07.pomodoro.ui.settingsScreen.components.MinuteInputs
@@ -67,7 +69,9 @@ class SettingsViewModel(
     private val stateRepository: StateRepository,
     private val statRepository: StatRepository,
     private val topicRepository: TopicRepository,
-    private val timerHelper: TimerHelper
+    private val timerHelper: TimerHelper,
+    private val focusSessionRepository: FocusSessionRepository? = null,
+    private val dailyReminderController: DailyReminderController = DailyReminderController.None
 ) : ViewModel() {
     val backStack = mutableStateListOf<Screen.Settings>(Screen.Settings.Main)
 
@@ -146,6 +150,18 @@ class SettingsViewModel(
             is SettingsAction.SaveVibrationOnDuration -> saveVibrationOnDuration(action.duration)
             is SettingsAction.SaveVibrationOffDuration -> saveVibrationOffDuration(action.duration)
             is SettingsAction.SaveVibrationAmplitude -> saveVibrationAmplitude(action.amplitude)
+
+            is SettingsAction.SaveAmbientSound -> saveAmbientSound(action.sound)
+            is SettingsAction.SaveAmbientVolume -> saveAmbientVolume(action.volume)
+            is SettingsAction.SaveAmbientPauseOnBreak -> saveAmbientPauseOnBreak(action.enabled)
+            is SettingsAction.SaveAmbientMixWithMusic -> saveAmbientMixWithMusic(action.enabled)
+
+            is SettingsAction.SaveFlipToFocusEnabled -> saveFlipToFocusEnabled(action.enabled)
+            is SettingsAction.SaveQuickNotePromptEnabled -> saveQuickNotePromptEnabled(action.enabled)
+
+            is SettingsAction.SaveDailyReminderEnabled -> saveDailyReminderEnabled(action.enabled)
+            is SettingsAction.SaveDailyReminderTime -> saveDailyReminderTime(action.hour, action.minute)
+            is SettingsAction.SaveLastGoalCelebratedDate -> saveLastGoalCelebratedDate(action.dateIso)
 
             is SettingsAction.CreateTopic -> createTopic(action.topic, action.setAsCurrent)
             is SettingsAction.DeleteTopic -> deleteTopic(action.topic, action.deleteStats)
@@ -268,6 +284,7 @@ class SettingsViewModel(
             timerHelper.onAction(TimerAction.ResetTimer)
             withContext(Dispatchers.IO) {
                 statRepository.deleteAllStats()
+                focusSessionRepository?.clearAll()
                 // Re-seed today's zero row so stats charts immediately clear instead of showing stale data
                 val today = LocalDate.now()
                 val topicIds = topicRepository.getTopicIds().ifEmpty { listOf(Topic.DEFAULT_TOPIC_ID) }
@@ -477,6 +494,89 @@ class SettingsViewModel(
                 "vibration_amplitude",
                 vibrationAmplitude
             )
+        }
+    }
+
+    private fun saveAmbientSound(sound: String) {
+        viewModelScope.launch {
+            _settingsState.update { it.copy(ambientSound = sound) }
+            preferenceRepository.saveStringPreference("ambient_sound", sound)
+            runCatching { timerHelper.onAction(TimerAction.UpdateAmbientSound) }
+        }
+    }
+
+    private fun saveAmbientVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        viewModelScope.launch {
+            _settingsState.update { it.copy(ambientVolume = clamped) }
+            preferenceRepository.saveIntPreference("ambient_volume", (clamped * 100).toInt())
+            runCatching { timerHelper.onAction(TimerAction.UpdateAmbientSound) }
+        }
+    }
+
+    private fun saveAmbientPauseOnBreak(enabled: Boolean) {
+        viewModelScope.launch {
+            _settingsState.update { it.copy(ambientPauseOnBreak = enabled) }
+            preferenceRepository.saveBooleanPreference("ambient_pause_on_break", enabled)
+            runCatching { timerHelper.onAction(TimerAction.UpdateAmbientSound) }
+        }
+    }
+
+    private fun saveAmbientMixWithMusic(enabled: Boolean) {
+        viewModelScope.launch {
+            _settingsState.update { it.copy(ambientMixWithMusic = enabled) }
+            preferenceRepository.saveBooleanPreference("ambient_mix_with_music", enabled)
+            runCatching { timerHelper.onAction(TimerAction.UpdateAmbientSound) }
+        }
+    }
+
+    private fun saveFlipToFocusEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            _settingsState.update { it.copy(flipToFocusEnabled = enabled) }
+            preferenceRepository.saveBooleanPreference("flip_to_focus_enabled", enabled)
+        }
+    }
+
+    private fun saveQuickNotePromptEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            _settingsState.update { it.copy(quickNotePromptEnabled = enabled) }
+            preferenceRepository.saveBooleanPreference("quick_note_prompt_enabled", enabled)
+        }
+    }
+
+    private fun saveDailyReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val state = _settingsState.updateAndGet { it.copy(dailyReminderEnabled = enabled) }
+            preferenceRepository.saveBooleanPreference("daily_reminder_enabled", enabled)
+            dailyReminderController.updateSchedule(
+                enabled = enabled,
+                hour = state.dailyReminderHour,
+                minute = state.dailyReminderMinute
+            )
+        }
+    }
+
+    private fun saveDailyReminderTime(hour: Int, minute: Int) {
+        val clampedH = hour.coerceIn(0, 23)
+        val clampedM = minute.coerceIn(0, 59)
+        viewModelScope.launch {
+            val state = _settingsState.updateAndGet {
+                it.copy(dailyReminderHour = clampedH, dailyReminderMinute = clampedM)
+            }
+            preferenceRepository.saveIntPreference("daily_reminder_hour", clampedH)
+            preferenceRepository.saveIntPreference("daily_reminder_minute", clampedM)
+            dailyReminderController.updateSchedule(
+                enabled = state.dailyReminderEnabled,
+                hour = clampedH,
+                minute = clampedM
+            )
+        }
+    }
+
+    private fun saveLastGoalCelebratedDate(dateIso: String) {
+        viewModelScope.launch {
+            _settingsState.update { it.copy(lastGoalCelebratedDate = dateIso) }
+            preferenceRepository.saveStringPreference("last_goal_celebrated_date", dateIso)
         }
     }
 }

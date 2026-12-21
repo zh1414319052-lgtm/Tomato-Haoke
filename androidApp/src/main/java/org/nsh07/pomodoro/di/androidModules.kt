@@ -42,8 +42,12 @@ import org.nsh07.pomodoro.data.PreferenceRepository
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.data.StateRepository
 import org.nsh07.pomodoro.data.TopicRepository
+import org.nsh07.pomodoro.service.AmbientSoundEngine
 import org.nsh07.pomodoro.service.AndroidTimerHelper
+import org.nsh07.pomodoro.service.DailyReminderController
+import org.nsh07.pomodoro.service.DailyReminderScheduler
 import org.nsh07.pomodoro.service.ExpiryAlarmScheduler
+import org.nsh07.pomodoro.service.FlipToFocusController
 import org.nsh07.pomodoro.service.SharedPreferencesTimerStateStore
 import org.nsh07.pomodoro.service.TimerHelper
 import org.nsh07.pomodoro.service.TimerManager
@@ -61,6 +65,9 @@ val servicesModule = module {
     single<StateRepository>()
     single<AndroidTimerHelper>() bind TimerHelper::class
     single<ExpiryAlarmScheduler>()
+    single<DailyReminderScheduler>() bind DailyReminderController::class
+    single<AmbientSoundEngine>()
+    single<FlipToFocusController>()
     single<SharedPreferencesTimerStateStore>() bind TimerStateStore::class
     single<TimerManager> {
         TimerManager(
@@ -68,7 +75,8 @@ val servicesModule = module {
             get(),
             SystemClock::elapsedRealtime,
             get<TimerStateStore>(),
-            get<ExpiryAlarmScheduler>()::set
+            get<ExpiryAlarmScheduler>()::set,
+            get()
         )
     }
 

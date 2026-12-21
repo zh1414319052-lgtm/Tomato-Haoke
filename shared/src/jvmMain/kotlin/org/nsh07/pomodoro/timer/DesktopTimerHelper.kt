@@ -65,6 +65,36 @@ class DesktopTimerHelper(
 
             TimerAction.UndoReset -> timerManager.undoReset()
 
+            is TimerAction.ExtendTimer -> skipScope.launch {
+                timerManager.extendCurrentInterval(action.deltaMs)
+            }
+
+            is TimerAction.ExtendAfterAlarm -> skipScope.launch {
+                autoAlarmStopScope?.cancel()
+                if (_settingsState.value.alarmEnabled) mp3Player.stop()
+                timerManager.extendAfterFocusExpiry(
+                    deltaMs = action.deltaMs,
+                    scope = timerScope,
+                    onTick = { _, updateNotification, _ ->
+                        if (updateNotification) showTimerNotification()
+                    },
+                    onTimerExpired = { showTimerNotification(complete = true) },
+                    onSkipComplete = {},
+                    setDoNotDisturb = {},
+                    onStarted = {}
+                )
+            }
+
+            TimerAction.FinishFocusEarly -> skipScope.launch {
+                timerManager.finishFocusEarly(
+                    onStart = { showTimerNotification(complete = false) },
+                    onCompletion = {},
+                    setDoNotDisturb = {}
+                )
+            }
+
+            TimerAction.UpdateAmbientSound -> Unit
+
             else -> {
                 System.err.println("Invalid action: $action")
             }

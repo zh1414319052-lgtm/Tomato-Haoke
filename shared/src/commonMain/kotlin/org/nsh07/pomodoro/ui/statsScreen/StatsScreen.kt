@@ -57,6 +57,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.nsh07.pomodoro.ui.Screen
 import org.nsh07.pomodoro.ui.calculatePaneScaffoldDirective
 import org.nsh07.pomodoro.ui.settingsScreen.DetailPlaceholder
+import org.nsh07.pomodoro.ui.statsScreen.components.FocusShareCardBottomSheet
+import org.nsh07.pomodoro.ui.statsScreen.components.ManualFocusLogBottomSheet
 import org.nsh07.pomodoro.ui.statsScreen.screens.LastMonthScreen
 import org.nsh07.pomodoro.ui.statsScreen.screens.LastWeekScreen
 import org.nsh07.pomodoro.ui.statsScreen.screens.LastYearScreen
@@ -127,12 +129,56 @@ fun StatsScreenRoot(
                         )
                     ) {
                         val todayStat by viewModel.todayStat.collectAsStateWithLifecycle(null)
+                        val todayTotalFocusUnfiltered by viewModel.todayTotalFocusUnfiltered.collectAsStateWithLifecycle()
                         val allTimeTotalFocus by
                         viewModel.allTimeTotalFocus.collectAsStateWithLifecycle(null)
+
+                        val allTopics by viewModel.allTopics.collectAsStateWithLifecycle()
+                        val currentTopicId by viewModel.currentTopicId.collectAsStateWithLifecycle()
+                        val selectedTopicId by viewModel.selectedTopicId.collectAsStateWithLifecycle()
+                        val topicBreakdownPeriod by viewModel.topicBreakdownPeriod.collectAsStateWithLifecycle()
+                        val topicBreakdownTotals by viewModel.topicBreakdownTotals.collectAsStateWithLifecycle()
+                        val todayTopicTotals by viewModel.todayTopicTotals.collectAsStateWithLifecycle()
+                        val weekTopicTotals by viewModel.weekTopicTotals.collectAsStateWithLifecycle()
+                        val unfilteredLastWeekStats by viewModel.unfilteredLastWeekStats.collectAsStateWithLifecycle()
+                        val streakStats by viewModel.streakStats.collectAsStateWithLifecycle()
+                        val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
+                        val todaySessionsCount by viewModel.todaySessionsCount.collectAsStateWithLifecycle()
+                        val weekSessionsCount by viewModel.weekSessionsCount.collectAsStateWithLifecycle()
 
                         val lastWeekFocusBreakdownValues by viewModel.lastWeekFocusBreakdownValues.collectAsStateWithLifecycle()
                         val lastMonthFocusBreakdownValues by viewModel.lastMonthFocusBreakdownValues.collectAsStateWithLifecycle()
                         val lastYearFocusBreakdownValues by viewModel.lastYearFocusBreakdownValues.collectAsStateWithLifecycle()
+
+                        var showManualLogSheet by remember { mutableStateOf(false) }
+                        var showShareCardSheet by remember { mutableStateOf(false) }
+                        val exportCsvLauncher = rememberCsvExportLauncher(viewModel::buildExportCsv)
+                        val topicsById = remember(allTopics) { allTopics.associateBy { it.id } }
+
+                        if (showManualLogSheet) {
+                            ManualFocusLogBottomSheet(
+                                topics = allTopics,
+                                initialTopicId = selectedTopicId ?: currentTopicId,
+                                onConfirm = viewModel::addManualFocusLog,
+                                onDismiss = { showManualLogSheet = false }
+                            )
+                        }
+
+                        if (showShareCardSheet) {
+                            FocusShareCardBottomSheet(
+                                todayFocusMs = todayTotalFocusUnfiltered,
+                                weekStats = unfilteredLastWeekStats,
+                                todayTopicTotals = todayTopicTotals,
+                                weekTopicTotals = weekTopicTotals,
+                                topicsById = topicsById,
+                                streakStats = streakStats,
+                                todaySessionsCount = todaySessionsCount,
+                                weekSessionsCount = weekSessionsCount,
+                                goalMs = focusGoal,
+                                hoursMinutesFormat = hoursMinutesFormat,
+                                onDismiss = { showShareCardSheet = false }
+                            )
+                        }
 
                         StatsMainScreen(
                             chartsVisible = chartsVisible,
@@ -145,10 +191,24 @@ fun StatsScreenRoot(
                             lastYearSummaryChartModelProducer = viewModel.lastYearChartProducer,
                             lastYearSummaryChartXLabelKey = viewModel.lastYearXLabelKey,
                             todayStat = todayStat,
+                            todayTotalFocusUnfiltered = todayTotalFocusUnfiltered,
                             allTimeTotalFocus = allTimeTotalFocus,
                             lastWeekAverageFocusTimes = lastWeekFocusBreakdownValues.first,
                             lastMonthAverageFocusTimes = lastMonthFocusBreakdownValues.first,
                             lastYearAverageFocusTimes = lastYearFocusBreakdownValues.first,
+                            topics = allTopics,
+                            selectedTopicId = selectedTopicId,
+                            onSelectTopicFilter = viewModel::selectTopicFilter,
+                            topicBreakdownPeriod = topicBreakdownPeriod,
+                            onSelectTopicBreakdownPeriod = viewModel::selectTopicBreakdownPeriod,
+                            topicBreakdownTotals = topicBreakdownTotals,
+                            streakStats = streakStats,
+                            recentSessions = recentSessions,
+                            onOpenManualLog = { showManualLogSheet = true },
+                            onOpenShareCard = { showShareCardSheet = true },
+                            onExportCsv = exportCsvLauncher,
+                            onUpdateSessionNote = viewModel::updateSessionNote,
+                            onDeleteManualSession = viewModel::deleteManualSession,
                             generateSampleData = viewModel::generateSampleData,
                             hoursFormat = hoursFormat,
                             hoursMinutesFormat = hoursMinutesFormat,

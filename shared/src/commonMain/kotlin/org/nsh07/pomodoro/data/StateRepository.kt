@@ -54,6 +54,12 @@ class StateRepository(
     private val _currentTopic = MutableStateFlow(defaultTopic)
     val currentTopic: StateFlow<Topic> = _currentTopic.asStateFlow()
 
+    private val _activeTaskTitle = MutableStateFlow("")
+    val activeTaskTitle: StateFlow<String> = _activeTaskTitle.asStateFlow()
+
+    val lastCompletedSessionId = MutableStateFlow<Long?>(null)
+    val lastCompletedMode = MutableStateFlow<TimerMode?>(null)
+
     val time = MutableStateFlow(25 * 60 * 1000L)
 
     var colorScheme: ColorScheme = lightColorScheme()
@@ -169,6 +175,58 @@ class StateRepository(
                 defaults.customWindowDecor
             )
 
+        val ambientSound = preferenceRepository.getStringPreference("ambient_sound")
+            ?: preferenceRepository.saveStringPreference("ambient_sound", defaults.ambientSound)
+        val ambientVolumePct = preferenceRepository.getIntPreference("ambient_volume")
+            ?: preferenceRepository.saveIntPreference(
+                "ambient_volume",
+                (defaults.ambientVolume * 100).toInt()
+            )
+        val ambientPauseOnBreak =
+            preferenceRepository.getBooleanPreference("ambient_pause_on_break")
+                ?: preferenceRepository.saveBooleanPreference(
+                    "ambient_pause_on_break",
+                    defaults.ambientPauseOnBreak
+                )
+        val ambientMixWithMusic =
+            preferenceRepository.getBooleanPreference("ambient_mix_with_music")
+                ?: preferenceRepository.saveBooleanPreference(
+                    "ambient_mix_with_music",
+                    defaults.ambientMixWithMusic
+                )
+        val flipToFocusEnabled =
+            preferenceRepository.getBooleanPreference("flip_to_focus_enabled")
+                ?: preferenceRepository.saveBooleanPreference(
+                    "flip_to_focus_enabled",
+                    defaults.flipToFocusEnabled
+                )
+        val quickNotePromptEnabled =
+            preferenceRepository.getBooleanPreference("quick_note_prompt_enabled")
+                ?: preferenceRepository.saveBooleanPreference(
+                    "quick_note_prompt_enabled",
+                    defaults.quickNotePromptEnabled
+                )
+        val dailyReminderEnabled =
+            preferenceRepository.getBooleanPreference("daily_reminder_enabled")
+                ?: preferenceRepository.saveBooleanPreference(
+                    "daily_reminder_enabled",
+                    defaults.dailyReminderEnabled
+                )
+        val dailyReminderHour = preferenceRepository.getIntPreference("daily_reminder_hour")
+            ?: preferenceRepository.saveIntPreference(
+                "daily_reminder_hour",
+                defaults.dailyReminderHour
+            )
+        val dailyReminderMinute = preferenceRepository.getIntPreference("daily_reminder_minute")
+            ?: preferenceRepository.saveIntPreference(
+                "daily_reminder_minute",
+                defaults.dailyReminderMinute
+            )
+        val lastGoalCelebratedDate =
+            preferenceRepository.getStringPreference("last_goal_celebrated_date") ?: ""
+        val activeTask = preferenceRepository.getStringPreference("active_task_title") ?: ""
+        _activeTaskTitle.value = activeTask
+
         settingsState.update { currentState ->
             currentState.copy(
                 focusGoal = focusGoal,
@@ -185,6 +243,16 @@ class StateRepository(
                 vibrationOnDuration = vibrationOnDuration,
                 vibrationOffDuration = vibrationOffDuration,
                 vibrationAmplitude = vibrationAmplitude,
+                ambientSound = ambientSound,
+                ambientVolume = (ambientVolumePct.coerceIn(0, 100)) / 100f,
+                ambientPauseOnBreak = ambientPauseOnBreak,
+                ambientMixWithMusic = ambientMixWithMusic,
+                flipToFocusEnabled = flipToFocusEnabled,
+                quickNotePromptEnabled = quickNotePromptEnabled,
+                dailyReminderEnabled = dailyReminderEnabled,
+                dailyReminderHour = dailyReminderHour.coerceIn(0, 23),
+                dailyReminderMinute = dailyReminderMinute.coerceIn(0, 59),
+                lastGoalCelebratedDate = lastGoalCelebratedDate,
                 customWindowDecor = customWindowDecor
             )
         }
@@ -193,6 +261,12 @@ class StateRepository(
             isFirstLoad = false
             restoreCurrentTopic()
         }
+    }
+
+    suspend fun setActiveTaskTitle(title: String) {
+        val trimmed = title.trim()
+        _activeTaskTitle.value = trimmed
+        preferenceRepository.saveStringPreference("active_task_title", trimmed)
     }
 
     suspend fun setTopic(topic: Topic) {

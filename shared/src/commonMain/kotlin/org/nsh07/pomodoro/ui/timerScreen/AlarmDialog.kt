@@ -18,27 +18,41 @@ package org.nsh07.pomodoro.ui.timerScreen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.shapes
 import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,6 +65,8 @@ import org.nsh07.pomodoro.ui.performConfirm
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.alarm
+import tomato.shared.generated.resources.extend_focus_five_min
+import tomato.shared.generated.resources.quick_note_placeholder
 import tomato.shared.generated.resources.stop_alarm
 import tomato.shared.generated.resources.stop_alarm_dialog_text
 import tomato.shared.generated.resources.stop_alarm_question
@@ -59,12 +75,32 @@ import tomato.shared.generated.resources.stop_alarm_question
 @Composable
 fun AlarmDialog(
     modifier: Modifier = Modifier,
+    showFocusExtend: Boolean = false,
+    showQuickNoteInput: Boolean = false,
+    onSaveQuickNote: (String) -> Unit = {},
+    onExtendFiveMinutes: () -> Unit = {},
     stopAlarm: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    var noteText by remember { mutableStateOf("") }
+
+    val saveNoteIfPresent = {
+        val trimmed = noteText.trim()
+        if (trimmed.isNotEmpty()) {
+            onSaveQuickNote(trimmed)
+        }
+    }
+
     val stopAlarmWithHaptics = {
         haptic.performConfirm()
+        saveNoteIfPresent()
         stopAlarm()
+    }
+
+    val extendWithHaptics = {
+        haptic.performConfirm()
+        saveNoteIfPresent()
+        onExtendFiveMinutes()
     }
 
     Box(
@@ -74,34 +110,74 @@ fun AlarmDialog(
             .background(colorScheme.primaryContainer)
             .clickable(onClick = stopAlarmWithHaptics)
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding()
     ) {
         CompositionLocalProvider(LocalContentColor provides colorScheme.onPrimaryContainer) {
-            Column(modifier = Modifier.padding(24.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .padding(24.dp)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {}
+                    )
+            ) {
                 Icon(
                     painter = painterResource(Res.drawable.alarm),
                     contentDescription = stringResource(Res.string.alarm),
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .size(40.dp)
+                    modifier = Modifier.size(40.dp)
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(Res.string.stop_alarm_question),
                     style = typography.headlineSmall,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                    textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = stringResource(Res.string.stop_alarm_dialog_text),
                     textAlign = TextAlign.Center
                 )
+
+                if (showQuickNoteInput) {
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { if (it.length <= 140) noteText = it },
+                        placeholder = { Text(stringResource(Res.string.quick_note_placeholder)) },
+                        singleLine = true,
+                        shape = shapes.large,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colorScheme.surface.copy(alpha = 0.65f),
+                            unfocusedContainerColor = colorScheme.surface.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = stopAlarmWithHaptics,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.align(Alignment.End),
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(Res.string.stop_alarm))
+                    if (showFocusExtend) {
+                        FilledTonalButton(
+                            onClick = extendWithHaptics,
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Text(stringResource(Res.string.extend_focus_five_min))
+                        }
+                    }
+                    Button(
+                        onClick = stopAlarmWithHaptics,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(Res.string.stop_alarm))
+                    }
                 }
             }
         }
@@ -112,6 +188,6 @@ fun AlarmDialog(
 @Composable
 fun AlarmDialogPreview() {
     TomatoTheme {
-        AlarmDialog(stopAlarm = {})
+        AlarmDialog(showFocusExtend = true, showQuickNoteInput = true, stopAlarm = {})
     }
 }

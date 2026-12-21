@@ -50,6 +50,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuGroup
@@ -62,6 +64,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
 import androidx.compose.material3.MaterialTheme.shapes
@@ -96,6 +99,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,6 +109,7 @@ import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_L
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.nsh07.pomodoro.data.AmbientSoundType
 import org.nsh07.pomodoro.data.Topic
 import org.nsh07.pomodoro.ui.LocalIsPlus
 import org.nsh07.pomodoro.ui.performLongPress
@@ -121,14 +126,24 @@ import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerState
 import org.nsh07.pomodoro.ui.topBarWindowInsets
 import org.nsh07.pomodoro.utils.androidSdkVersionAtLeast
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.add
+import tomato.shared.generated.resources.ambient_sound_chip
 import tomato.shared.generated.resources.app_name
 import tomato.shared.generated.resources.app_name_plus
+import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.create_new_topic
+import tomato.shared.generated.resources.edit
+import tomato.shared.generated.resources.extend_five_min_short
+import tomato.shared.generated.resources.extend_timer_added
+import tomato.shared.generated.resources.finish_early
+import tomato.shared.generated.resources.finish_early_saved
+import tomato.shared.generated.resources.flip_to_focus_active_badge
 import tomato.shared.generated.resources.focus
 import tomato.shared.generated.resources.goto_settings
 import tomato.shared.generated.resources.infinite_focus
 import tomato.shared.generated.resources.label
 import tomato.shared.generated.resources.long_break
+import tomato.shared.generated.resources.music_note
 import tomato.shared.generated.resources.new_label
 import tomato.shared.generated.resources.pause
 import tomato.shared.generated.resources.pause_large
@@ -143,6 +158,7 @@ import tomato.shared.generated.resources.skip_to_next
 import tomato.shared.generated.resources.timer_reset_message
 import tomato.shared.generated.resources.timer_session_count
 import tomato.shared.generated.resources.timer_settings_reset_info
+import tomato.shared.generated.resources.today_task_bind_chip
 import tomato.shared.generated.resources.topic_settings
 import tomato.shared.generated.resources.undo
 import tomato.shared.generated.resources.up_next
@@ -162,7 +178,13 @@ fun SharedTransitionScope.TimerMainPane(
     onAction: (TimerAction) -> Unit,
     onAddTopic: () -> Unit,
     onOpenTopicSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeTaskTitle: String = "",
+    ambientSound: AmbientSoundType = AmbientSoundType.NONE,
+    flipToFocusEnabled: Boolean = false,
+    onOpenTasksSheet: () -> Unit = {},
+    onOpenAmbientSheet: () -> Unit = {},
+    onFinishEarlyWithNote: () -> Unit = {}
 ) {
     val isPlus = LocalIsPlus.current
 
@@ -728,6 +750,129 @@ fun SharedTransitionScope.TimerMainPane(
                 }
             }
 
+            val extendAddedMsg = stringResource(Res.string.extend_timer_added)
+            val finishSavedMsg = stringResource(Res.string.finish_early_saved)
+
+            val focusToolsRow: @Composable () -> Unit = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) {
+                    InputChip(
+                        selected = activeTaskTitle.isNotBlank(),
+                        onClick = onOpenTasksSheet,
+                        label = {
+                            Text(
+                                text = activeTaskTitle.ifBlank { stringResource(Res.string.today_task_bind_chip) },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 156.dp)
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(Res.drawable.edit),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+
+                    InputChip(
+                        selected = ambientSound != AmbientSoundType.NONE,
+                        onClick = onOpenAmbientSheet,
+                        label = {
+                            Text(
+                                text = if (ambientSound == AmbientSoundType.NONE) {
+                                    stringResource(Res.string.ambient_sound_chip)
+                                } else {
+                                    stringResource(ambientSound.labelRes())
+                                },
+                                maxLines = 1
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(Res.drawable.music_note),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
+            }
+
+            val focusQuickActionsRow: @Composable () -> Unit = {
+                val showExtend = timerState.timerMode == TimerMode.FOCUS && !timerState.infiniteFocus
+                val showFinishEarly = timerState.timerMode == TimerMode.FOCUS && timerState.sessionActive
+                if (showExtend || showFinishEarly || flipToFocusEnabled) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        if (showExtend) {
+                            AssistChip(
+                                onClick = {
+                                    haptic.performVirtualKey()
+                                    onAction(TimerAction.ExtendTimer(5 * 60 * 1000L))
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(
+                                            extendAddedMsg,
+                                            duration = SnackbarDuration.Short
+                                        )
+                                    }
+                                },
+                                label = { Text(stringResource(Res.string.extend_five_min_short)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.add),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(AssistChipDefaults.IconSize)
+                                    )
+                                }
+                            )
+                        }
+
+                        if (showFinishEarly) {
+                            AssistChip(
+                                onClick = {
+                                    haptic.performVirtualKey()
+                                    onAction(TimerAction.FinishFocusEarly)
+                                    onFinishEarlyWithNote()
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(
+                                            finishSavedMsg,
+                                            duration = SnackbarDuration.Short
+                                        )
+                                    }
+                                },
+                                label = { Text(stringResource(Res.string.finish_early)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.check),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(AssistChipDefaults.IconSize)
+                                    )
+                                }
+                            )
+                        }
+
+                        if (flipToFocusEnabled) {
+                            Text(
+                                text = stringResource(Res.string.flip_to_focus_active_badge),
+                                style = typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (compactLandscape) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(24.dp, CenterHorizontally),
@@ -740,9 +885,11 @@ fun SharedTransitionScope.TimerMainPane(
                     dialContent()
                     Column(
                         horizontalAlignment = CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        focusToolsRow()
                         controlsContent()
+                        focusQuickActionsRow()
                         if (!widthExpanded) {
                             upNextContent()
                         }
@@ -756,13 +903,19 @@ fun SharedTransitionScope.TimerMainPane(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     item {
+                        focusToolsRow()
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    item {
                         Column(horizontalAlignment = CenterHorizontally) {
                             dialContent()
                             controlsContent()
+                            focusQuickActionsRow()
                         }
                     }
 
-                    item { Spacer(Modifier.height(32.dp)) }
+                    item { Spacer(Modifier.height(24.dp)) }
 
                     if (!widthExpanded)
                         item {

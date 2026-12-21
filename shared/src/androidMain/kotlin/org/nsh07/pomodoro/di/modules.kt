@@ -27,10 +27,14 @@ import org.koin.plugin.module.dsl.viewModel
 import org.nsh07.pomodoro.BuildKonfig
 import org.nsh07.pomodoro.data.AndroidBackupRestoreManager
 import org.nsh07.pomodoro.data.AppDatabase
+import org.nsh07.pomodoro.data.AppFocusSessionRepository
+import org.nsh07.pomodoro.data.AppTodayTaskRepository
 import org.nsh07.pomodoro.data.AppTopicRepository
 import org.nsh07.pomodoro.data.BackupRestoreManager
+import org.nsh07.pomodoro.data.FocusSessionRepository
 import org.nsh07.pomodoro.data.MIGRATION_2_3
 import org.nsh07.pomodoro.data.SeedDefaultTopicCallback
+import org.nsh07.pomodoro.data.TodayTaskRepository
 import org.nsh07.pomodoro.data.TopicRepository
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreViewModel
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
@@ -43,6 +47,8 @@ val dbModule = module {
     single { get<AppDatabase>().statDao() }
     single { get<AppDatabase>().topicDao() }
     single { get<AppDatabase>().systemDao() }
+    single { get<AppDatabase>().focusSessionDao() }
+    single { get<AppDatabase>().todayTaskDao() }
 }
 
 val viewModels = module {
@@ -55,6 +61,8 @@ val viewModels = module {
 val androidModule = module {
     single<AndroidBackupRestoreManager>() bind BackupRestoreManager::class
     single<AppTopicRepository>() bind TopicRepository::class
+    single<AppFocusSessionRepository>() bind FocusSessionRepository::class
+    single<AppTodayTaskRepository>() bind TodayTaskRepository::class
 }
 
 private fun createDatabase(context: Context): AppDatabase {

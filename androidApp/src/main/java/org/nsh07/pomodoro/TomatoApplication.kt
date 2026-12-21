@@ -39,7 +39,10 @@ import org.nsh07.pomodoro.di.androidModule
 import org.nsh07.pomodoro.di.dbModule
 import org.nsh07.pomodoro.di.servicesModule
 import org.nsh07.pomodoro.di.viewModels
+import org.nsh07.pomodoro.data.StateRepository
 import org.nsh07.pomodoro.qsTile.TomatoQSTileService
+import org.nsh07.pomodoro.service.DailyReminderController
+import org.nsh07.pomodoro.service.DailyReminderReceiver
 import org.nsh07.pomodoro.service.TimerManager
 import org.nsh07.pomodoro.utils.AppLanguageManager
 
@@ -81,6 +84,14 @@ class TomatoApplication : Application() {
                 this@TomatoApplication,
                 ComponentName(this@TomatoApplication, TomatoQSTileService::class.java)
             )
+            val settings = get<StateRepository>().settingsState.value
+            if (settings.dailyReminderEnabled) {
+                get<DailyReminderController>().updateSchedule(
+                    enabled = true,
+                    hour = settings.dailyReminderHour,
+                    minute = settings.dailyReminderMinute
+                )
+            }
         }
     }
 
@@ -92,11 +103,18 @@ class TomatoApplication : Application() {
 
     private fun ensureTimerNotificationChannel() {
         val localized = AppLanguageManager.localizedContext(this)
-        val notificationChannel = NotificationChannel(
+        val notificationManager = get<NotificationManagerCompat>()
+        val timerChannel = NotificationChannel(
             "timer",
             localized.getString(R.string.timer_progress),
             NotificationManager.IMPORTANCE_DEFAULT
         )
-        get<NotificationManagerCompat>().createNotificationChannel(notificationChannel)
+        val reminderChannel = NotificationChannel(
+            DailyReminderReceiver.CHANNEL_ID,
+            localized.getString(R.string.daily_reminder_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        )
+        notificationManager.createNotificationChannel(timerChannel)
+        notificationManager.createNotificationChannel(reminderChannel)
     }
 }

@@ -33,9 +33,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -53,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,12 +71,20 @@ import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import org.nsh07.pomodoro.data.FocusSession
 import org.nsh07.pomodoro.data.Stat
+import org.nsh07.pomodoro.data.StreakStats
+import org.nsh07.pomodoro.data.Topic
+import org.nsh07.pomodoro.data.TopicFocusTotal
 import org.nsh07.pomodoro.di.AppInfo
 import org.nsh07.pomodoro.ui.Screen
 import org.nsh07.pomodoro.ui.mergePaddingValues
+import org.nsh07.pomodoro.ui.statsScreen.components.FocusSessionHistoryCard
+import org.nsh07.pomodoro.ui.statsScreen.components.StreakAndGoalCard
 import org.nsh07.pomodoro.ui.statsScreen.components.TimeColumnChart
 import org.nsh07.pomodoro.ui.statsScreen.components.TimeLineChart
+import org.nsh07.pomodoro.ui.statsScreen.components.TopicBreakdownCard
+import org.nsh07.pomodoro.ui.statsScreen.components.TopicBreakdownPeriod
 import org.nsh07.pomodoro.ui.statsScreen.components.sharedBoundsReveal
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.topBarColors
@@ -82,16 +95,23 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.middleListItemShape
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.topListItemShape
 import org.nsh07.pomodoro.utils.millisecondsToHoursMinutes
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.add
+import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.break_
+import tomato.shared.generated.resources.csv_export_action
 import tomato.shared.generated.resources.focus
 import tomato.shared.generated.resources.focus_per_day_avg
 import tomato.shared.generated.resources.last_month
 import tomato.shared.generated.resources.last_week
 import tomato.shared.generated.resources.last_year
 import tomato.shared.generated.resources.lifetime
+import tomato.shared.generated.resources.manual_log_button
+import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.query_stats
+import tomato.shared.generated.resources.share_card_title
 import tomato.shared.generated.resources.stats
 import tomato.shared.generated.resources.today
+import tomato.shared.generated.resources.topic_filter_all
 import tomato.shared.generated.resources.total
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -107,10 +127,24 @@ fun SharedTransitionScope.StatsMainScreen(
     lastYearSummaryChartModelProducer: CartesianChartModelProducer,
     lastYearSummaryChartXLabelKey: ExtraStore.Key<List<String>>,
     todayStat: Stat?,
+    todayTotalFocusUnfiltered: Long,
     allTimeTotalFocus: Long?,
     lastWeekAverageFocusTimes: List<Long>,
     lastMonthAverageFocusTimes: List<Long>,
     lastYearAverageFocusTimes: List<Long>,
+    topics: List<Topic>,
+    selectedTopicId: Long?,
+    onSelectTopicFilter: (Long?) -> Unit,
+    topicBreakdownPeriod: TopicBreakdownPeriod,
+    onSelectTopicBreakdownPeriod: (TopicBreakdownPeriod) -> Unit,
+    topicBreakdownTotals: List<TopicFocusTotal>,
+    streakStats: StreakStats,
+    recentSessions: List<FocusSession>,
+    onOpenManualLog: () -> Unit,
+    onOpenShareCard: () -> Unit,
+    onExportCsv: () -> Unit,
+    onUpdateSessionNote: (Long, String) -> Unit,
+    onDeleteManualSession: (FocusSession) -> Unit,
     generateSampleData: () -> Unit,
     hoursMinutesFormat: String,
     hoursFormat: String,
@@ -123,6 +157,7 @@ fun SharedTransitionScope.StatsMainScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val topBarTitleFont = LocalAppFonts.current.topBarTitle
+    val topicsById = remember(topics) { topics.associateBy { it.id } }
 
     val widthExpanded = currentWindowAdaptiveInfoV2()
         .windowSizeClass
@@ -144,16 +179,25 @@ fun SharedTransitionScope.StatsMainScreen(
                             .padding(vertical = 14.dp)
                     )
                 },
-                actions = if (appInfo.debug) {
-                    {
-                        IconButton(
-                            onClick = generateSampleData
-                        ) {
-                            Spacer(Modifier.size(24.dp))
-                        }
+                actions = {
+                    IconButton(onClick = onOpenManualLog) {
+                        Icon(
+                            painter = painterResource(Res.drawable.add),
+                            contentDescription = stringResource(Res.string.manual_log_button)
+                        )
                     }
-                } else {
-                    {}
+                    IconButton(onClick = onOpenShareCard) {
+                        Icon(
+                            painter = painterResource(Res.drawable.open_in_browser),
+                            contentDescription = stringResource(Res.string.share_card_title)
+                        )
+                    }
+                    IconButton(onClick = onExportCsv) {
+                        Icon(
+                            painter = painterResource(Res.drawable.backup),
+                            contentDescription = stringResource(Res.string.csv_export_action)
+                        )
+                    }
                 },
                 subtitle = {},
                 titleHorizontalAlignment = Alignment.CenterHorizontally,
@@ -172,7 +216,43 @@ fun SharedTransitionScope.StatsMainScreen(
                 .background(topBarColors.containerColor)
                 .padding(horizontal = 16.dp)
         ) {
-            item { Spacer(Modifier.height(14.dp)) }
+            item { Spacer(Modifier.height(10.dp)) }
+
+            if (topics.size > 1) {
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = selectedTopicId == null,
+                                onClick = { onSelectTopicFilter(null) },
+                                label = { Text(stringResource(Res.string.topic_filter_all)) }
+                            )
+                        }
+                        items(topics, key = { it.id }) { topic ->
+                            val dotColor = topic.color.takeUnless { it == Color.White } ?: colorScheme.primary
+                            FilterChip(
+                                selected = selectedTopicId == topic.id,
+                                onClick = {
+                                    onSelectTopicFilter(if (selectedTopicId == topic.id) null else topic.id)
+                                },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                },
+                                label = { Text(topic.name) }
+                            )
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(8.dp)) }
+            }
 
             item {
                 Text(
@@ -245,6 +325,31 @@ fun SharedTransitionScope.StatsMainScreen(
                         }
                     }
                 }
+            }
+
+            item { Spacer(Modifier.height(12.dp)) }
+
+            item {
+                StreakAndGoalCard(
+                    streakStats = streakStats,
+                    todayFocusMs = todayTotalFocusUnfiltered,
+                    goalMs = goal,
+                    hoursMinutesFormat = hoursMinutesFormat
+                )
+            }
+
+            item { Spacer(Modifier.height(12.dp)) }
+
+            item {
+                TopicBreakdownCard(
+                    period = topicBreakdownPeriod,
+                    onSelectPeriod = onSelectTopicBreakdownPeriod,
+                    totals = topicBreakdownTotals,
+                    topicsById = topicsById,
+                    selectedTopicId = selectedTopicId,
+                    onSelectTopicFilter = onSelectTopicFilter,
+                    hoursMinutesFormat = hoursMinutesFormat
+                )
             }
 
             item { Spacer(Modifier.height(12.dp)) }
@@ -609,6 +714,21 @@ fun SharedTransitionScope.StatsMainScreen(
                     }
                 }
             }
+
+            item { Spacer(Modifier.height(12.dp)) }
+
+            item {
+                FocusSessionHistoryCard(
+                    sessions = recentSessions,
+                    topicsById = topicsById,
+                    hoursMinutesFormat = hoursMinutesFormat,
+                    onOpenManualLog = onOpenManualLog,
+                    onUpdateNote = onUpdateSessionNote,
+                    onDeleteManualSession = onDeleteManualSession
+                )
+            }
+
+            item { Spacer(Modifier.height(14.dp)) }
         }
     }
 }

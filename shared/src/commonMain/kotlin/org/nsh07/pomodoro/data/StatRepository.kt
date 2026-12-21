@@ -36,15 +36,35 @@ interface StatRepository {
 
     suspend fun addFocusTime(topicId: Long, focusTime: Long)
 
+    suspend fun addFocusTimeOnDate(
+        date: LocalDate,
+        topicId: Long,
+        quarter: Int,
+        focusTime: Long
+    )
+
+    suspend fun subtractFocusTimeOnDate(
+        date: LocalDate,
+        topicId: Long,
+        quarter: Int,
+        focusTime: Long
+    )
+
     suspend fun addBreakTime(topicId: Long, breakTime: Long)
 
-    fun getTodayStat(): Flow<Stat?>
+    fun getTodayStat(topicId: Long? = null): Flow<Stat?>
 
-    fun getLastNDaysStats(n: Int): Flow<List<Stat>>
+    fun getLastNDaysStats(n: Int, topicId: Long? = null): Flow<List<Stat>>
 
-    fun getLastNDaysAverageFocusTimes(n: Int): Flow<StatTime?>
+    fun getLastNDaysAverageFocusTimes(n: Int, topicId: Long? = null): Flow<StatTime?>
 
-    fun getAllTimeTotalFocusTime(): Flow<Long?>
+    fun getAllTimeTotalFocusTime(topicId: Long? = null): Flow<Long?>
+
+    fun getTopicFocusTotalsSince(startDate: LocalDate): Flow<List<TopicFocusTotal>>
+
+    fun getAllDailyTotals(): Flow<List<DailyFocusTotal>>
+
+    suspend fun getAllDailyStatsSnapshot(): List<Stat>
 
     suspend fun getLastDate(): LocalDate?
 
@@ -63,27 +83,47 @@ class AppStatRepository(
     override suspend fun replaceStat(stat: Stat) = statDao.replaceStat(stat)
 
     override suspend fun addFocusTime(topicId: Long, focusTime: Long) =
-        withContext(ioDispatcher) {
-            val currentTime = LocalTime.now().toSecondOfDay()
-            val secondsInDay = 24 * 60 * 60
+        addFocusTimeOnDate(
+            date = LocalDate.now(),
+            topicId = topicId,
+            quarter = currentDayQuarter(),
+            focusTime = focusTime
+        )
 
-            val quarter = when (currentTime) {
-                in 0..(secondsInDay / 4) -> 1
-                in (secondsInDay / 4)..(secondsInDay / 2) -> 2
-                in (secondsInDay / 2)..(3 * secondsInDay / 4) -> 3
-                else -> 4
-            }
+    override suspend fun addFocusTimeOnDate(
+        date: LocalDate,
+        topicId: Long,
+        quarter: Int,
+        focusTime: Long
+    ) = withContext(ioDispatcher) {
+        val q = quarter.coerceIn(1, 4)
+        addStatTimes(
+            date = date,
+            topicId = topicId,
+            focusTimeQ1 = if (q == 1) focusTime else 0,
+            focusTimeQ2 = if (q == 2) focusTime else 0,
+            focusTimeQ3 = if (q == 3) focusTime else 0,
+            focusTimeQ4 = if (q == 4) focusTime else 0,
+            breakTime = 0
+        )
+    }
 
-            addStatTimes(
-                date = LocalDate.now(),
-                topicId = topicId,
-                focusTimeQ1 = if (quarter == 1) focusTime else 0,
-                focusTimeQ2 = if (quarter == 2) focusTime else 0,
-                focusTimeQ3 = if (quarter == 3) focusTime else 0,
-                focusTimeQ4 = if (quarter == 4) focusTime else 0,
-                breakTime = 0
-            )
-        }
+    override suspend fun subtractFocusTimeOnDate(
+        date: LocalDate,
+        topicId: Long,
+        quarter: Int,
+        focusTime: Long
+    ) = withContext(ioDispatcher) {
+        val q = quarter.coerceIn(1, 4)
+        statDao.subtractFocusTime(
+            date = date,
+            topicId = topicId,
+            focusTimeQ1 = if (q == 1) focusTime else 0,
+            focusTimeQ2 = if (q == 2) focusTime else 0,
+            focusTimeQ3 = if (q == 3) focusTime else 0,
+            focusTimeQ4 = if (q == 4) focusTime else 0
+        )
+    }
 
     override suspend fun addBreakTime(topicId: Long, breakTime: Long) =
         withContext(ioDispatcher) {
@@ -130,21 +170,46 @@ class AppStatRepository(
         }
     }
 
-    override fun getTodayStat(): Flow<Stat?> {
+    override fun getTodayStat(topicId: Long?): Flow<Stat?> {
         val currentDate = LocalDate.now()
-        return statDao.getStat(currentDate)
+        return if (topicId == null) statDao.getStat(currentDate)
+        else statDao.getStatForTopic(currentDate, topicId)
     }
 
-    override fun getLastNDaysStats(n: Int): Flow<List<Stat>> =
-        statDao.getLastNDaysStats(n)
+    override fun getLastNDaysStats(n: Int, topicId: Long?): Flow<List<Stat>> =
+        if (topicId == null) statDao.getLastNDaysStats(n)
+        else statDao.getLastNDaysStatsForTopic(n, topicId)
 
-    override fun getLastNDaysAverageFocusTimes(n: Int): Flow<StatTime?> =
-        statDao.getLastNDaysAvgStats(n)
+    override fun getLastNDaysAverageFocusTimes(n: Int, topicId: Long?): Flow<StatTime?> =
+        if (topicId == null) statDao.getLastNDaysAvgStats(n)
+        else statDao.getLastNDaysAvgStatsForTopic(n, topicId)
 
-    override fun getAllTimeTotalFocusTime(): Flow<Long?> =
-        statDao.getAllTimeTotalFocusTime()
+    override fun getAllTimeTotalFocusTime(topicId: Long?): Flow<Long?> =
+        if (topicId == null) statDao.getAllTimeTotalFocusTime()
+        else statDao.getAllTimeTotalFocusTimeForTopic(topicId)
+
+    override fun getTopicFocusTotalsSince(startDate: LocalDate): Flow<List<TopicFocusTotal>> =
+        statDao.getTopicFocusTotalsSince(startDate)
+
+    override fun getAllDailyTotals(): Flow<List<DailyFocusTotal>> =
+        statDao.getAllDailyTotals()
+
+    override suspend fun getAllDailyStatsSnapshot(): List<Stat> = withContext(ioDispatcher) {
+        statDao.getAllDailyStatsSnapshot()
+    }
 
     override suspend fun getLastDate(): LocalDate? = statDao.getLastDate()
 
     override suspend fun deleteAllStats() = statDao.clearAll()
+}
+
+fun currentDayQuarter(time: LocalTime = LocalTime.now()): Int {
+    val currentTime = time.toSecondOfDay()
+    val secondsInDay = 24 * 60 * 60
+    return when (currentTime) {
+        in 0..(secondsInDay / 4) -> 1
+        in (secondsInDay / 4)..(secondsInDay / 2) -> 2
+        in (secondsInDay / 2)..(3 * secondsInDay / 4) -> 3
+        else -> 4
+    }
 }

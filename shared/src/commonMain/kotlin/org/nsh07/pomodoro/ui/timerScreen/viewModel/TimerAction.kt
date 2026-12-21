@@ -23,7 +23,13 @@ sealed interface TimerAction {
     data class SkipTimer(val fromButton: Boolean) : TimerAction
     data class SetInfiniteFocus(val value: Boolean) : TimerAction
     data class SetTopic(val topic: Topic) : TimerAction
+    data class ExtendTimer(val deltaMs: Long) : TimerAction
+    data class ExtendAfterAlarm(val deltaMs: Long) : TimerAction
+    data class SetActiveTask(val title: String) : TimerAction
+    data class SaveQuickNote(val sessionId: Long, val note: String) : TimerAction
 
+    data object FinishFocusEarly : TimerAction
+    data object UpdateAmbientSound : TimerAction
     data object ResetTimer : TimerAction
     data object UndoReset : TimerAction
     data object StopAlarm : TimerAction

@@ -189,6 +189,97 @@ interface StatDao {
     @Query("SELECT SUM(focusTimeQ1 + focusTimeQ2 + focusTimeQ3 + focusTimeQ4) FROM stat")
     fun getAllTimeTotalFocusTime(): Flow<Long?>
 
+    @Query("SELECT SUM(focusTimeQ1 + focusTimeQ2 + focusTimeQ3 + focusTimeQ4) FROM stat WHERE topicId = :topicId")
+    fun getAllTimeTotalFocusTimeForTopic(topicId: Long): Flow<Long?>
+
+    @Query("SELECT * FROM stat WHERE date = :date AND topicId = :topicId LIMIT 1")
+    fun getStatForTopic(date: LocalDate, topicId: Long): Flow<Stat?>
+
+    @Query("SELECT * FROM stat WHERE topicId = :topicId ORDER BY date DESC LIMIT :n")
+    fun getLastNDaysStatsForTopic(n: Int, topicId: Long): Flow<List<Stat>>
+
+    @Query(
+        "SELECT " +
+                "    CAST(AVG(focusTimeQ1) AS INTEGER) AS focusTimeQ1," +
+                "    CAST(AVG(focusTimeQ2) AS INTEGER) AS focusTimeQ2," +
+                "    CAST(AVG(focusTimeQ3) AS INTEGER) AS focusTimeQ3," +
+                "    CAST(AVG(focusTimeQ4) AS INTEGER) AS focusTimeQ4," +
+                "    CAST(AVG(breakTime) AS INTEGER) AS breakTime " +
+                "FROM (" +
+                "    SELECT focusTimeQ1, focusTimeQ2, focusTimeQ3, focusTimeQ4, breakTime " +
+                "    FROM stat " +
+                "    WHERE topicId = :topicId " +
+                "    ORDER BY date DESC " +
+                "    LIMIT :n" +
+                ") " +
+                "WHERE focusTimeQ1 > 0 OR focusTimeQ2 > 0 OR focusTimeQ3 > 0 OR focusTimeQ4 > 0"
+    )
+    fun getLastNDaysAvgStatsForTopic(n: Int, topicId: Long): Flow<StatTime?>
+
+    @Query(
+        """
+        SELECT
+            topicId,
+            SUM(focusTimeQ1 + focusTimeQ2 + focusTimeQ3 + focusTimeQ4) as totalFocusTime,
+            SUM(breakTime) as totalBreakTime
+        FROM stat
+        WHERE date >= :startDate
+        GROUP BY topicId
+        HAVING totalFocusTime > 0
+        ORDER BY totalFocusTime DESC
+        """
+    )
+    fun getTopicFocusTotalsSince(startDate: LocalDate): Flow<List<TopicFocusTotal>>
+
+    @Query(
+        """
+        SELECT
+            date,
+            SUM(focusTimeQ1 + focusTimeQ2 + focusTimeQ3 + focusTimeQ4) as totalFocusTime,
+            SUM(breakTime) as totalBreakTime
+        FROM stat
+        GROUP BY date
+        ORDER BY date DESC
+        """
+    )
+    fun getAllDailyTotals(): Flow<List<DailyFocusTotal>>
+
+    @Query(
+        """
+        SELECT
+            date,
+            -1 as topicId,
+            SUM(focusTimeQ1) as focusTimeQ1,
+            SUM(focusTimeQ2) as focusTimeQ2,
+            SUM(focusTimeQ3) as focusTimeQ3,
+            SUM(focusTimeQ4) as focusTimeQ4,
+            SUM(breakTime) as breakTime
+        FROM stat
+        GROUP BY date
+        ORDER BY date DESC
+        """
+    )
+    suspend fun getAllDailyStatsSnapshot(): List<Stat>
+
+    @Query(
+        """
+        UPDATE stat SET
+            focusTimeQ1 = MAX(0, focusTimeQ1 - :focusTimeQ1),
+            focusTimeQ2 = MAX(0, focusTimeQ2 - :focusTimeQ2),
+            focusTimeQ3 = MAX(0, focusTimeQ3 - :focusTimeQ3),
+            focusTimeQ4 = MAX(0, focusTimeQ4 - :focusTimeQ4)
+        WHERE date = :date AND topicId = :topicId
+        """
+    )
+    suspend fun subtractFocusTime(
+        date: LocalDate,
+        topicId: Long,
+        focusTimeQ1: Long,
+        focusTimeQ2: Long,
+        focusTimeQ3: Long,
+        focusTimeQ4: Long
+    )
+
     @Query("DELETE FROM stat")
     suspend fun clearAll()
 }

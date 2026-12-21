@@ -65,3 +65,17 @@ data class StatTime(
     val focusTimeQ4: Long,
     val breakTime: Long,
 )
+
+@Immutable
+data class TopicFocusTotal(
+    val topicId: Long,
+    val totalFocusTime: Long,
+    val totalBreakTime: Long,
+)
+
+@Immutable
+data class DailyFocusTotal(
+    val date: LocalDate,
+    val totalFocusTime: Long,
+    val totalBreakTime: Long,
+)

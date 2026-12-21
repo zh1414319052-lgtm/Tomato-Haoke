@@ -24,11 +24,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import org.nsh07.pomodoro.data.DailyFocusTotal
 import org.nsh07.pomodoro.data.PreferenceRepository
 import org.nsh07.pomodoro.data.Stat
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.data.StatTime
 import org.nsh07.pomodoro.data.Topic
+import org.nsh07.pomodoro.data.TopicFocusTotal
 import org.nsh07.pomodoro.data.TopicRepository
 import java.time.LocalDate
 
@@ -47,17 +49,42 @@ class FakeStatRepository : StatRepository {
         this.focusTime += focusTime
     }
 
+    override suspend fun addFocusTimeOnDate(
+        date: LocalDate,
+        topicId: Long,
+        quarter: Int,
+        focusTime: Long
+    ) {
+        this.focusTime += focusTime
+    }
+
+    override suspend fun subtractFocusTimeOnDate(
+        date: LocalDate,
+        topicId: Long,
+        quarter: Int,
+        focusTime: Long
+    ) {
+        this.focusTime = (this.focusTime - focusTime).coerceAtLeast(0L)
+    }
+
     override suspend fun addBreakTime(topicId: Long, breakTime: Long) {
         this.breakTime += breakTime
     }
 
-    override fun getTodayStat(): Flow<Stat?> = flowOf(null)
+    override fun getTodayStat(topicId: Long?): Flow<Stat?> = flowOf(null)
 
-    override fun getLastNDaysStats(n: Int): Flow<List<Stat>> = flowOf(emptyList())
+    override fun getLastNDaysStats(n: Int, topicId: Long?): Flow<List<Stat>> = flowOf(emptyList())
 
-    override fun getLastNDaysAverageFocusTimes(n: Int): Flow<StatTime?> = flowOf(null)
+    override fun getLastNDaysAverageFocusTimes(n: Int, topicId: Long?): Flow<StatTime?> = flowOf(null)
 
-    override fun getAllTimeTotalFocusTime(): Flow<Long?> = flowOf(focusTime)
+    override fun getAllTimeTotalFocusTime(topicId: Long?): Flow<Long?> = flowOf(focusTime)
+
+    override fun getTopicFocusTotalsSince(startDate: LocalDate): Flow<List<TopicFocusTotal>> =
+        flowOf(emptyList())
+
+    override fun getAllDailyTotals(): Flow<List<DailyFocusTotal>> = flowOf(emptyList())
+
+    override suspend fun getAllDailyStatsSnapshot(): List<Stat> = emptyList()
 
     override suspend fun getLastDate(): LocalDate? = null
 

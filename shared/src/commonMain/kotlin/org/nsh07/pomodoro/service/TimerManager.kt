@@ -28,14 +28,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.getString
+import org.nsh07.pomodoro.data.FocusSession
+import org.nsh07.pomodoro.data.FocusSessionRepository
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.data.StateRepository
 import org.nsh07.pomodoro.data.Topic
+import org.nsh07.pomodoro.data.currentDayQuarter
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerMode
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerState
 import org.nsh07.pomodoro.utils.millisecondsToStr
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.infinite
+import java.time.LocalDate
 import kotlin.time.Duration.Companion.milliseconds
 
 class TimerManager(
@@ -48,6 +52,7 @@ class TimerManager(
      * pending wakeup when passed `null`. The wakeup must call [expireIntervalIfDue].
      */
     private val setExpiryAlarm: (triggerTime: Long?) -> Unit = {},
+    private val focusSessionRepository: FocusSessionRepository? = null
 ) {
     private val _timerState by lazy { stateRepository.timerState }
 
@@ -65,6 +70,9 @@ class TimerManager(
     private var pauseTime = 0L
     private var pauseDuration = 0L
     private var lastSavedDuration = 0L
+    private var extraDuration = 0L
+    private var overrideDuration = 0L
+    private var sessionFocusAccumulated = 0L
 
     private val timerStateSnapshot by lazy { stateRepository.timerStateSnapshot }
     private var hasSnapshot = false
@@ -99,7 +107,9 @@ class TimerManager(
                 pauseDuration = pauseDuration,
                 lastSavedDuration = lastSavedDuration,
                 timerRunning = _timerState.value.timerRunning,
-                infiniteFocus = _timerState.value.infiniteFocus
+                infiniteFocus = _timerState.value.infiniteFocus,
+                extraDuration = extraDuration,
+                overrideDuration = overrideDuration
             )
         )
     }
@@ -117,6 +127,9 @@ class TimerManager(
         pauseTime = stored.pauseTime
         pauseDuration = stored.pauseDuration
         lastSavedDuration = stored.lastSavedDuration
+        extraDuration = stored.extraDuration.coerceAtLeast(0L)
+        overrideDuration = stored.overrideDuration.coerceAtLeast(0L)
+        sessionFocusAccumulated = if (cycles % 2 == 0) stored.lastSavedDuration else 0L
 
         val infiniteLabel = getString(Res.string.infinite)
         _timerState.update {
@@ -144,6 +157,9 @@ class TimerManager(
         return (now - startTime - pauseDuration).coerceAtLeast(0L)
     }
 
+    private fun effectiveFocusDuration(topic: Topic): Long =
+        if (overrideDuration > 0L) overrideDuration else topic.focusTime + extraDuration
+
     /** Time left in the current interval. Negative once the interval is over. */
     private fun remainingInInterval(): Long {
         val currentTopic = stateRepository.currentTopic.value
@@ -152,7 +168,7 @@ class TimerManager(
 
         return when (timerState.timerMode) {
             TimerMode.FOCUS ->
-                if (!timerState.infiniteFocus) currentTopic.focusTime - elapsed
+                if (!timerState.infiniteFocus) effectiveFocusDuration(currentTopic) - elapsed
                 else Long.MAX_VALUE - elapsed
 
             TimerMode.SHORT_BREAK -> currentTopic.shortBreakTime - elapsed
@@ -183,6 +199,9 @@ class TimerManager(
         lastSavedDuration = 0L
         pauseTime = 0L
         pauseDuration = 0L
+        extraDuration = 0L
+        overrideDuration = 0L
+        sessionFocusAccumulated = 0L
         startTime = if (startNow) currentTime() else 0L
     }
 
@@ -380,7 +399,7 @@ class TimerManager(
         // An interval cannot contribute more time than its own length
         val intervalDuration = when (timerState.timerMode) {
             TimerMode.FOCUS ->
-                if (!timerState.infiniteFocus) currentTopic.focusTime else Long.MAX_VALUE
+                if (!timerState.infiniteFocus) effectiveFocusDuration(currentTopic) else Long.MAX_VALUE
 
             TimerMode.SHORT_BREAK -> currentTopic.shortBreakTime
 
@@ -392,13 +411,132 @@ class TimerManager(
 
         if (duration > 0L) {
             when (timerState.timerMode) {
-                TimerMode.FOCUS -> statRepository.addFocusTime(currentTopic.id, duration)
+                TimerMode.FOCUS -> {
+                    statRepository.addFocusTime(currentTopic.id, duration)
+                    sessionFocusAccumulated += duration
+                }
 
                 else -> statRepository.addBreakTime(currentTopic.id, duration)
             }
         }
 
         lastSavedDuration = elapsed
+    }
+
+    private suspend fun recordCompletedFocusSessionIfAny(topicId: Long) {
+        val recordedMs = sessionFocusAccumulated
+        if (recordedMs < MIN_SESSION_RECORD_MS) {
+            stateRepository.lastCompletedSessionId.value = null
+            return
+        }
+        val sessionId = focusSessionRepository?.insertSession(
+            FocusSession(
+                date = LocalDate.now(),
+                topicId = topicId,
+                durationMs = recordedMs,
+                quarter = currentDayQuarter(),
+                taskTitle = stateRepository.activeTaskTitle.value,
+                note = "",
+                completedAtEpochMs = System.currentTimeMillis(),
+                isManual = false
+            )
+        )
+        stateRepository.lastCompletedSessionId.value = sessionId
+    }
+
+    /**
+     * Adds [deltaMs] to the active/paused focus interval without interrupting progress.
+     */
+    suspend fun extendCurrentInterval(deltaMs: Long, onUpdated: suspend () -> Unit = {}) {
+        if (deltaMs <= 0L) return
+        val timerState = _timerState.value
+        if (timerState.timerMode != TimerMode.FOCUS || timerState.infiniteFocus) return
+
+        val currentTopic = stateRepository.currentTopic.value
+        saveLock.withLock {
+            if (overrideDuration > 0L) {
+                overrideDuration = (overrideDuration + deltaMs).coerceAtMost(MAX_EXTENDED_DURATION)
+            } else {
+                extraDuration = (extraDuration + deltaMs).coerceAtMost(MAX_EXTRA_DURATION)
+            }
+        }
+
+        val newTotal = effectiveFocusDuration(currentTopic)
+        val remaining = remainingInInterval()
+        time = remaining
+        _timerState.update { current ->
+            current.copy(
+                totalTime = newTotal,
+                timeStr = remainingStr(current.copy(totalTime = newTotal), remaining)
+            )
+        }
+        updateExpiryAlarm()
+        persist()
+        onUpdated()
+    }
+
+    /**
+     * Continues focusing for [deltaMs] right after a focus interval expired and the alarm rang.
+     */
+    suspend fun extendAfterFocusExpiry(
+        deltaMs: Long,
+        scope: CoroutineScope,
+        onTick: suspend (remainingTime: Long, updateNotification: Boolean, updateWidget: Boolean) -> Unit,
+        onTimerExpired: suspend () -> Unit,
+        onSkipComplete: suspend () -> Unit,
+        setDoNotDisturb: (Boolean) -> Unit,
+        onStarted: suspend () -> Unit
+    ) {
+        val currentTopic = stateRepository.currentTopic.value
+        val extension = deltaMs.coerceIn(60_000L, MAX_EXTENDED_DURATION)
+        val totalCycleSteps = (currentTopic.sessionLength * 2).coerceAtLeast(2)
+
+        saveLock.withLock {
+            if (cycles % 2 == 1) {
+                cycles = (cycles - 1 + totalCycleSteps) % totalCycleSteps
+            }
+            beginInterval(startNow = true)
+            overrideDuration = extension
+        }
+
+        val infiniteLabel = getString(Res.string.infinite)
+        _timerState.update {
+            intervalStateOf(
+                it.copy(timerRunning = true, alarmRinging = false),
+                currentTopic,
+                infiniteLabel
+            )
+        }
+        time = extension
+        setDoNotDisturb(true)
+        updateExpiryAlarm()
+        persist()
+        onStarted()
+        startTimerLoop(scope, onTick, onTimerExpired, onSkipComplete, setDoNotDisturb)
+    }
+
+    /**
+     * Completes the current focus interval early, saving elapsed time and advancing to break paused.
+     */
+    suspend fun finishFocusEarly(
+        onStart: suspend () -> Unit,
+        onCompletion: suspend () -> Unit,
+        setDoNotDisturb: (Boolean) -> Unit
+    ) {
+        if (_timerState.value.timerMode != TimerMode.FOCUS) return
+        timerJob?.cancel()
+        if (_timerState.value.timerRunning) {
+            pauseTime = currentTime()
+            _timerState.update { it.copy(timerRunning = false) }
+        }
+        advanceTimer(
+            onStart = onStart,
+            onCompletion = onCompletion,
+            setDoNotDisturb = setDoNotDisturb,
+            startNextInterval = false
+        )
+        setDoNotDisturb(false)
+        updateExpiryAlarm()
     }
 
     /**
@@ -431,10 +569,17 @@ class TimerManager(
         startNextInterval: Boolean
     ) {
         val currentTopic = stateRepository.currentTopic.value
+        val completedMode = _timerState.value.timerMode
 
         // Flushing and resetting must be atomic, else a save could record the interval twice
         saveLock.withLock {
             saveElapsedTime()
+            stateRepository.lastCompletedMode.value = completedMode
+            if (completedMode == TimerMode.FOCUS) {
+                recordCompletedFocusSessionIfAny(currentTopic.id)
+            } else {
+                stateRepository.lastCompletedSessionId.value = null
+            }
             beginInterval(startNow = startNextInterval)
         }
 
@@ -467,7 +612,7 @@ class TimerManager(
         val infiniteFocus = state.infiniteFocus
 
         return if (cycles % 2 == 0) {
-            val newTime = if (!infiniteFocus) topic.focusTime else Long.MAX_VALUE
+            val newTime = if (!infiniteFocus) effectiveFocusDuration(topic) else Long.MAX_VALUE
             val long = cycles == (topic.sessionLength - 1) * 2
 
             state.copy(
@@ -510,6 +655,9 @@ class TimerManager(
 
         saveLock.withLock {
             saveElapsedTime()
+            if (_timerState.value.timerMode == TimerMode.FOCUS && sessionFocusAccumulated >= MIN_SESSION_RECORD_MS) {
+                recordCompletedFocusSessionIfAny(currentTopic.id)
+            }
             // Snapshotted after flushing, so that an undo cannot save the same time twice
             timerStateSnapshot.save(
                 lastSavedDuration,
@@ -518,7 +666,9 @@ class TimerManager(
                 startTime,
                 pauseTime,
                 pauseDuration,
-                _timerState.value
+                _timerState.value,
+                extraDuration,
+                overrideDuration
             )
             hasSnapshot = true
             beginInterval(startNow = false)
@@ -557,6 +707,8 @@ class TimerManager(
         startTime = timerStateSnapshot.startTime
         pauseTime = timerStateSnapshot.pauseTime
         pauseDuration = timerStateSnapshot.pauseDuration
+        extraDuration = timerStateSnapshot.extraDuration
+        overrideDuration = timerStateSnapshot.overrideDuration
         _timerState.update { timerStateSnapshot.timerState }
         updateExpiryAlarm()
         persist()
@@ -565,5 +717,8 @@ class TimerManager(
     private companion object {
         const val SAVE_INTERVAL = 60000L
         const val MAX_SAVED_DURATION = 24 * 60 * 60 * 1000L
+        const val MAX_EXTRA_DURATION = 180 * 60 * 1000L
+        const val MAX_EXTENDED_DURATION = 240 * 60 * 1000L
+        const val MIN_SESSION_RECORD_MS = 10_000L
     }
 }

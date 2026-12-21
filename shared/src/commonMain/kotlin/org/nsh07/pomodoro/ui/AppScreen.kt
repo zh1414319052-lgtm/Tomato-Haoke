@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -54,10 +56,15 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.motionScheme
+import androidx.compose.material3.MaterialTheme.shapes
+import androidx.compose.material3.MaterialTheme.typography
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TooltipAnchorPosition
@@ -67,6 +74,7 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -76,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,28 +99,40 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.nsh07.pomodoro.data.AmbientSoundType
 import org.nsh07.pomodoro.di.FlavorUI
 import org.nsh07.pomodoro.ui.settingsScreen.SettingsScreenRoot
 import org.nsh07.pomodoro.ui.settingsScreen.components.CreateTopicBottomSheet
+import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsAction
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
 import org.nsh07.pomodoro.ui.statsScreen.StatsScreenRoot
 import org.nsh07.pomodoro.ui.statsScreen.viewModel.StatsViewModel
 import org.nsh07.pomodoro.ui.theme.SeededTheme
 import org.nsh07.pomodoro.ui.timerScreen.AlarmDialog
+import org.nsh07.pomodoro.ui.timerScreen.AmbientSoundBottomSheet
 import org.nsh07.pomodoro.ui.timerScreen.TimerScreen
+import org.nsh07.pomodoro.ui.timerScreen.TodayTasksBottomSheet
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerAction
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerMode
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerViewModel
 import org.nsh07.pomodoro.utils.onBack
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.cancel
+import tomato.shared.generated.resources.flag
+import tomato.shared.generated.resources.goal_achieved_banner_title
 import tomato.shared.generated.resources.monitoring
 import tomato.shared.generated.resources.monitoring_filled
+import tomato.shared.generated.resources.quick_note_dialog_title
+import tomato.shared.generated.resources.quick_note_placeholder
+import tomato.shared.generated.resources.save
 import tomato.shared.generated.resources.settings
 import tomato.shared.generated.resources.settings_filled
 import tomato.shared.generated.resources.stats
 import tomato.shared.generated.resources.timer
 import tomato.shared.generated.resources.timer_filled
 import tomato.shared.generated.resources.timer_outlined
+import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -127,7 +148,30 @@ fun AppScreen(
     val settingsState by settingsViewModel.settingsState.collectAsStateWithLifecycle()
     val progress by timerViewModel.progress.collectAsStateWithLifecycle()
     val currentTopic by timerViewModel.currentTopic.collectAsStateWithLifecycle()
+    val activeTaskTitle by timerViewModel.activeTaskTitle.collectAsStateWithLifecycle()
+    val todayTasks by timerViewModel.todayTasks.collectAsStateWithLifecycle()
+    val todayFocusTime by timerViewModel.todayFocusTime.collectAsStateWithLifecycle()
+    val lastCompletedSessionId by timerViewModel.lastCompletedSessionId.collectAsStateWithLifecycle()
+    val lastCompletedMode by timerViewModel.lastCompletedMode.collectAsStateWithLifecycle()
     val isPlus by settingsViewModel.isPlus.collectAsStateWithLifecycle()
+
+    val haptic = LocalHapticFeedback.current
+    var showGoalAchievedBanner by remember { mutableStateOf(false) }
+    var showTasksSheet by remember { mutableStateOf(false) }
+    var showAmbientSheet by remember { mutableStateOf(false) }
+    var showEarlyFinishNoteDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(todayFocusTime, settingsState.focusGoal, settingsState.lastGoalCelebratedDate) {
+        val goal = settingsState.focusGoal
+        val todayIso = LocalDate.now().toString()
+        if (goal > 0L && todayFocusTime >= goal && settingsState.lastGoalCelebratedDate != todayIso) {
+            settingsViewModel.onAction(SettingsAction.SaveLastGoalCelebratedDate(todayIso))
+            haptic.performConfirm()
+            showGoalAchievedBanner = true
+            delay(4500L)
+            showGoalAchievedBanner = false
+        }
+    }
 
     val layoutDirection = LocalLayoutDirection.current
     val motionScheme = motionScheme
@@ -349,6 +393,16 @@ fun AppScreen(
                                     settingsViewModel.backStack.add(Screen.Settings.Main)
                                     settingsViewModel.backStack.add(Screen.Settings.Topics)
                                 },
+                                activeTaskTitle = activeTaskTitle,
+                                ambientSound = AmbientSoundType.fromKey(settingsState.ambientSound),
+                                flipToFocusEnabled = settingsState.flipToFocusEnabled,
+                                onOpenTasksSheet = { showTasksSheet = true },
+                                onOpenAmbientSheet = { showAmbientSheet = true },
+                                onFinishEarlyWithNote = {
+                                    if (settingsState.quickNotePromptEnabled) {
+                                        showEarlyFinishNoteDialog = true
+                                    }
+                                },
                                 modifier = if (isAODEnabled) Modifier
                                     .clickable(
                                         interactionSource = aodInteractionSource,
@@ -395,13 +449,121 @@ fun AppScreen(
         }
 
         AnimatedVisibility(
+            visible = showGoalAchievedBanner,
+            enter = fadeIn() + slideInVertically { -it },
+            exit = fadeOut() + slideOutVertically { -it }
+        ) {
+            Box(
+                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = systemBarsInsets.calculateTopPadding() + 12.dp, start = 16.dp, end = 16.dp)
+                    .zIndex(2f)
+            ) {
+                Surface(
+                    color = colorScheme.primary,
+                    contentColor = colorScheme.onPrimary,
+                    shape = shapes.extraLarge,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.clickable { showGoalAchievedBanner = false }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.flag),
+                            contentDescription = null
+                        )
+                        Text(
+                            text = stringResource(Res.string.goal_achieved_banner_title),
+                            style = typography.titleSmall,
+                            modifier = Modifier.padding(start = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showTasksSheet) {
+            TodayTasksBottomSheet(
+                tasks = todayTasks,
+                activeTaskTitle = activeTaskTitle,
+                onSelectTask = { timerViewModel.onAction(TimerAction.SetActiveTask(it)) },
+                onAddTask = { timerViewModel.addTodayTask(it) },
+                onToggleComplete = { timerViewModel.toggleTodayTaskCompleted(it) },
+                onDeleteTask = { timerViewModel.deleteTodayTask(it) },
+                onClearCompleted = { timerViewModel.clearCompletedTasks() },
+                onDismiss = { showTasksSheet = false }
+            )
+        }
+
+        if (showAmbientSheet) {
+            AmbientSoundBottomSheet(
+                settingsState = settingsState,
+                onAction = settingsViewModel::onAction,
+                onDismiss = { showAmbientSheet = false }
+            )
+        }
+
+        if (showEarlyFinishNoteDialog) {
+            var earlyNote by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showEarlyFinishNoteDialog = false },
+                title = { Text(stringResource(Res.string.quick_note_dialog_title)) },
+                text = {
+                    OutlinedTextField(
+                        value = earlyNote,
+                        onValueChange = { if (it.length <= 140) earlyNote = it },
+                        placeholder = { Text(stringResource(Res.string.quick_note_placeholder)) },
+                        singleLine = true,
+                        shape = shapes.large,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val sessionId = lastCompletedSessionId
+                            if (sessionId != null && earlyNote.isNotBlank()) {
+                                timerViewModel.onAction(TimerAction.SaveQuickNote(sessionId, earlyNote))
+                            }
+                            showEarlyFinishNoteDialog = false
+                        }
+                    ) {
+                        Text(stringResource(Res.string.save))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEarlyFinishNoteDialog = false }) {
+                        Text(stringResource(Res.string.cancel))
+                    }
+                }
+            )
+        }
+
+        AnimatedVisibility(
             visible = uiState.alarmRinging,
             enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.slowSpatialSpec()) { -it },
             exit = fadeOut(motionScheme.defaultEffectsSpec()) + slideOutVertically(motionScheme.slowSpatialSpec()) { -it }
         ) {
-            AlarmDialog {
-                timerViewModel.onAction(TimerAction.StopAlarm)
-            }
+            val isFocusFinished = lastCompletedMode == TimerMode.FOCUS
+            AlarmDialog(
+                showFocusExtend = isFocusFinished,
+                showQuickNoteInput = isFocusFinished && settingsState.quickNotePromptEnabled && lastCompletedSessionId != null,
+                onSaveQuickNote = { note ->
+                    lastCompletedSessionId?.let { id ->
+                        timerViewModel.onAction(TimerAction.SaveQuickNote(id, note))
+                    }
+                },
+                onExtendFiveMinutes = {
+                    timerViewModel.onAction(TimerAction.ExtendAfterAlarm(5 * 60 * 1000L))
+                },
+                stopAlarm = {
+                    timerViewModel.onAction(TimerAction.StopAlarm)
+                }
+            )
         }
 
         AnimatedVisibility(

@@ -43,5 +43,18 @@ data class SettingsState(
 
     val alarmSoundUri: String? = getDefaultAlarmTone(),
 
+    val ambientSound: String = "none",
+    val ambientVolume: Float = 0.45f,
+    val ambientPauseOnBreak: Boolean = true,
+    val ambientMixWithMusic: Boolean = true,
+
+    val flipToFocusEnabled: Boolean = false,
+    val quickNotePromptEnabled: Boolean = true,
+
+    val dailyReminderEnabled: Boolean = false,
+    val dailyReminderHour: Int = 9,
+    val dailyReminderMinute: Int = 0,
+    val lastGoalCelebratedDate: String = "",
+
     val customWindowDecor: Boolean = currentOS != OS.WINDOWS,
 )

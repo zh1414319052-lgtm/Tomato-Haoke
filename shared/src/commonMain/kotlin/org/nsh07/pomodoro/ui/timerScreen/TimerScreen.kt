@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
+import org.nsh07.pomodoro.data.AmbientSoundType
 import org.nsh07.pomodoro.data.Topic
 import org.nsh07.pomodoro.ui.LocalIsPlus
 import org.nsh07.pomodoro.ui.androidSystemGestureExclusion
@@ -65,7 +66,13 @@ fun SharedTransitionScope.TimerScreen(
     onAction: (TimerAction) -> Unit,
     onAddTopic: () -> Unit,
     onOpenTopicSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeTaskTitle: String = "",
+    ambientSound: AmbientSoundType = AmbientSoundType.NONE,
+    flipToFocusEnabled: Boolean = false,
+    onOpenTasksSheet: () -> Unit = {},
+    onOpenAmbientSheet: () -> Unit = {},
+    onFinishEarlyWithNote: () -> Unit = {}
 ) {
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
     val scaffoldValue = calculateThreePaneScaffoldValue(
@@ -93,6 +100,12 @@ fun SharedTransitionScope.TimerScreen(
                         onAction = onAction,
                         onAddTopic = onAddTopic,
                         onOpenTopicSettings = onOpenTopicSettings,
+                        activeTaskTitle = activeTaskTitle,
+                        ambientSound = ambientSound,
+                        flipToFocusEnabled = flipToFocusEnabled,
+                        onOpenTasksSheet = onOpenTasksSheet,
+                        onOpenAmbientSheet = onOpenAmbientSheet,
+                        onFinishEarlyWithNote = onFinishEarlyWithNote,
                         modifier = modifier
                     )
                 }

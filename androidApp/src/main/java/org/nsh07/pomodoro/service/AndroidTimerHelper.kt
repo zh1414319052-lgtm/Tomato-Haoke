@@ -30,12 +30,28 @@ import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerAction
  */
 class AndroidTimerHelper(private val context: Context) : TimerHelper {
     override fun onAction(action: TimerAction) {
+        if (action == TimerAction.UpdateAmbientSound) {
+            if (!TimerService.isRunning) return
+            try {
+                Intent(context, TimerService::class.java).also {
+                    it.action = TimerService.Actions.UPDATE_AMBIENT_SOUND.toString()
+                    context.startService(it)
+                }
+            } catch (e: Exception) {
+                Log.e("StartService", "Cannot update ambient sound: ${e.message}")
+            }
+            return
+        }
+
         val serviceAction = when (action) {
             TimerAction.ResetTimer -> TimerService.Actions.RESET
             TimerAction.UndoReset -> TimerService.Actions.UNDO_RESET
             is TimerAction.SkipTimer -> TimerService.Actions.SKIP
             TimerAction.StopAlarm -> TimerService.Actions.STOP_ALARM
             TimerAction.ToggleTimer -> TimerService.Actions.TOGGLE
+            is TimerAction.ExtendTimer -> TimerService.Actions.EXTEND
+            is TimerAction.ExtendAfterAlarm -> TimerService.Actions.EXTEND_AFTER_ALARM
+            TimerAction.FinishFocusEarly -> TimerService.Actions.FINISH_FOCUS_EARLY
             else -> {
                 Log.e("StartService", "Invalid action: $action")
                 return
@@ -45,6 +61,11 @@ class AndroidTimerHelper(private val context: Context) : TimerHelper {
         try {
             Intent(context, TimerService::class.java).also {
                 it.action = serviceAction.toString()
+                when (action) {
+                    is TimerAction.ExtendTimer -> it.putExtra(TimerService.EXTRA_DELTA_MS, action.deltaMs)
+                    is TimerAction.ExtendAfterAlarm -> it.putExtra(TimerService.EXTRA_DELTA_MS, action.deltaMs)
+                    else -> Unit
+                }
                 context.startForegroundService(it)
             }
         } catch (e: Exception) {

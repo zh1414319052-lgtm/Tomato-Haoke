@@ -26,6 +26,8 @@ data class TimerStateSnapshot(
     var startTime: Long = 0L,
     var pauseTime: Long = 0L,
     var pauseDuration: Long = 0L,
+    var extraDuration: Long = 0L,
+    var overrideDuration: Long = 0L,
     var timerState: TimerState
 ) {
     fun save(
@@ -35,7 +37,9 @@ data class TimerStateSnapshot(
         startTime: Long,
         pauseTime: Long,
         pauseDuration: Long,
-        timerState: TimerState
+        timerState: TimerState,
+        extraDuration: Long = 0L,
+        overrideDuration: Long = 0L
     ) {
         this.lastSavedDuration = lastSavedDuration
         this.time = time
@@ -43,6 +47,8 @@ data class TimerStateSnapshot(
         this.startTime = startTime
         this.pauseTime = pauseTime
         this.pauseDuration = pauseDuration
+        this.extraDuration = extraDuration
+        this.overrideDuration = overrideDuration
         this.timerState = timerState
     }
 }

@@ -113,11 +113,17 @@ import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.create_new_topic
 import tomato.shared.generated.resources.daily_focus_goal
+import tomato.shared.generated.resources.edit
 import tomato.shared.generated.resources.flag
+import tomato.shared.generated.resources.flip_to_focus_desc
+import tomato.shared.generated.resources.flip_to_focus_title
 import tomato.shared.generated.resources.hours_and_minutes_format
 import tomato.shared.generated.resources.info
 import tomato.shared.generated.resources.mobile_lock_portrait
+import tomato.shared.generated.resources.mobile_vibrate
 import tomato.shared.generated.resources.pomodoro_info
+import tomato.shared.generated.resources.quick_note_setting_desc
+import tomato.shared.generated.resources.quick_note_setting_title
 import tomato.shared.generated.resources.secure_aod
 import tomato.shared.generated.resources.secure_aod_desc
 import tomato.shared.generated.resources.session_only_progress
@@ -320,6 +326,76 @@ fun TimerSettings(
                         }
                     }
                     item { Spacer(Modifier.height(12.dp)) }
+
+                    item {
+                        SegmentedListItem(
+                            onClick = {
+                                val next = !settingsState.flipToFocusEnabled
+                                haptic.performToggle(next)
+                                onAction(SettingsAction.SaveFlipToFocusEnabled(next))
+                            },
+                            leadingContent = { Icon(painterResource(Res.drawable.mobile_vibrate), null) },
+                            content = { Text(stringResource(Res.string.flip_to_focus_title)) },
+                            supportingContent = { Text(stringResource(Res.string.flip_to_focus_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = settingsState.flipToFocusEnabled,
+                                    onCheckedChange = { next ->
+                                        haptic.performToggle(next)
+                                        onAction(SettingsAction.SaveFlipToFocusEnabled(next))
+                                    },
+                                    thumbContent = {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (settingsState.flipToFocusEnabled) Res.drawable.check
+                                                else Res.drawable.clear
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                    colors = switchColors
+                                )
+                            },
+                            colors = listItemColors,
+                            shapes = segmentedListItemShapes(0, 2)
+                        )
+                    }
+
+                    item {
+                        SegmentedListItem(
+                            onClick = {
+                                val next = !settingsState.quickNotePromptEnabled
+                                haptic.performToggle(next)
+                                onAction(SettingsAction.SaveQuickNotePromptEnabled(next))
+                            },
+                            leadingContent = { Icon(painterResource(Res.drawable.edit), null) },
+                            content = { Text(stringResource(Res.string.quick_note_setting_title)) },
+                            supportingContent = { Text(stringResource(Res.string.quick_note_setting_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = settingsState.quickNotePromptEnabled,
+                                    onCheckedChange = { next ->
+                                        haptic.performToggle(next)
+                                        onAction(SettingsAction.SaveQuickNotePromptEnabled(next))
+                                    },
+                                    thumbContent = {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (settingsState.quickNotePromptEnabled) Res.drawable.check
+                                                else Res.drawable.clear
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                    colors = switchColors
+                                )
+                            },
+                            colors = listItemColors,
+                            shapes = segmentedListItemShapes(1, 2)
+                        )
+                    }
 
                     if (isPlus) {
                         item { Spacer(Modifier.height(12.dp)) }

@@ -52,8 +52,12 @@ interface TopicDao {
                 breakTime = stat.breakTime
             ) else moveStat(date = stat.date, fromTopicId = topic.id, toTopicId = targetTopicId)
         }
+        moveFocusSessions(fromTopicId = topic.id, toTopicId = targetTopicId)
         deleteTopic(topic)
     }
+
+    @Query("UPDATE focus_session SET topicId = :toTopicId WHERE topicId = :fromTopicId")
+    suspend fun moveFocusSessions(fromTopicId: Long, toTopicId: Long)
 
     @Query("SELECT * FROM stat WHERE topicId = :topicId")
     suspend fun getStats(topicId: Long): List<Stat>

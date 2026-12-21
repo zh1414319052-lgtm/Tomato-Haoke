@@ -31,9 +31,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.data.FocusSessionRepository
 import org.nsh07.pomodoro.data.Stat
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.data.StateRepository
+import org.nsh07.pomodoro.data.TodayTask
+import org.nsh07.pomodoro.data.TodayTaskRepository
 import org.nsh07.pomodoro.data.TopicRepository
 import org.nsh07.pomodoro.service.TimerHelper
 import org.nsh07.pomodoro.ui.Screen
@@ -46,7 +49,9 @@ class TimerViewModel(
     private val timerHelper: TimerHelper,
     private val stateRepository: StateRepository,
     private val statRepository: StatRepository,
-    private val topicRepository: TopicRepository
+    private val topicRepository: TopicRepository,
+    private val focusSessionRepository: FocusSessionRepository,
+    private val todayTaskRepository: TodayTaskRepository
 ) : ViewModel() {
     val rootBackstack = mutableStateListOf<Screen>(Screen.Timer)
 
@@ -54,6 +59,18 @@ class TimerViewModel(
     val timerState: StateFlow<TimerState> = stateRepository.timerState.asStateFlow()
 
     val currentTopic = stateRepository.currentTopic
+    val activeTaskTitle = stateRepository.activeTaskTitle
+    val lastCompletedSessionId = stateRepository.lastCompletedSessionId.asStateFlow()
+    val lastCompletedMode = stateRepository.lastCompletedMode.asStateFlow()
+
+    val todayTasks: StateFlow<List<TodayTask>> = todayTaskRepository
+        .observeActiveTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayFocusTime: StateFlow<Long> = statRepository
+        .getTodayStat()
+        .combine(stateRepository.settingsState) { stat, _ -> stat?.totalFocusTime() ?: 0L }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
 
     val progress = _time.combine(stateRepository.timerState) { remainingTime, uiState ->
         (uiState.totalTime.toFloat() - remainingTime) / uiState.totalTime
@@ -107,7 +124,63 @@ class TimerViewModel(
                 }
             }
 
+            is TimerAction.SetActiveTask -> {
+                viewModelScope.launch {
+                    stateRepository.setActiveTaskTitle(action.title)
+                }
+            }
+
+            is TimerAction.SaveQuickNote -> {
+                val trimmed = action.note.trim()
+                if (trimmed.isNotEmpty()) {
+                    viewModelScope.launch {
+                        focusSessionRepository.updateNote(action.sessionId, trimmed)
+                    }
+                }
+            }
+
+            TimerAction.FinishFocusEarly, is TimerAction.SkipTimer -> {
+                stateRepository.lastCompletedSessionId.value = null
+                timerHelper.onAction(action)
+            }
+
             else -> timerHelper.onAction(action)
+        }
+    }
+
+    fun addTodayTask(title: String, bindAsActive: Boolean = true) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            todayTaskRepository.addTask(trimmed)
+            if (bindAsActive) {
+                stateRepository.setActiveTaskTitle(trimmed)
+            }
+        }
+    }
+
+    fun toggleTodayTaskCompleted(task: TodayTask) {
+        viewModelScope.launch {
+            val newCompleted = !task.completed
+            todayTaskRepository.setTaskCompleted(task.id, newCompleted)
+            if (newCompleted && activeTaskTitle.value == task.title) {
+                stateRepository.setActiveTaskTitle("")
+            }
+        }
+    }
+
+    fun deleteTodayTask(task: TodayTask) {
+        viewModelScope.launch {
+            todayTaskRepository.deleteTask(task.id)
+            if (activeTaskTitle.value == task.title) {
+                stateRepository.setActiveTaskTitle("")
+            }
+        }
+    }
+
+    fun clearCompletedTasks() {
+        viewModelScope.launch {
+            todayTaskRepository.clearCompleted()
         }
     }
 }

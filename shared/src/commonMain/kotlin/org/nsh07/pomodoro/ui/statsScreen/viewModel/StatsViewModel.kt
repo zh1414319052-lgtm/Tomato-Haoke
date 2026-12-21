@@ -32,24 +32,40 @@ import com.patrykandpatrick.vico.compose.cartesian.data.columnModel
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.nsh07.pomodoro.data.FocusSession
+import org.nsh07.pomodoro.data.FocusSessionRepository
 import org.nsh07.pomodoro.data.Stat
 import org.nsh07.pomodoro.data.StatRepository
+import org.nsh07.pomodoro.data.StateRepository
+import org.nsh07.pomodoro.data.StreakStats
+import org.nsh07.pomodoro.data.Topic
+import org.nsh07.pomodoro.data.TopicFocusTotal
 import org.nsh07.pomodoro.data.TopicRepository
+import org.nsh07.pomodoro.data.computeStreakStats
 import org.nsh07.pomodoro.di.AppInfo
 import org.nsh07.pomodoro.ui.Screen
 import org.nsh07.pomodoro.ui.settingsScreen.screens.sampleTopics
+import org.nsh07.pomodoro.ui.statsScreen.StatsCsvBuilder
+import org.nsh07.pomodoro.ui.statsScreen.components.TopicBreakdownPeriod
 import org.nsh07.pomodoro.utils.OS
 import org.nsh07.pomodoro.utils.currentOS
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -57,12 +73,29 @@ import java.util.Locale
 /** A chart's scroll offset, as a fraction of its maximum, and its zoom factor. */
 data class ChartViewport(val scrollFraction: Float = 1f, val zoom: Float = 0f)
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class StatsViewModel(
     private val statRepository: StatRepository,
     private val topicRepository: TopicRepository,
+    private val focusSessionRepository: FocusSessionRepository,
+    private val stateRepository: StateRepository,
     private val appInfo: AppInfo,
 ) : ViewModel() {
     val backStack = mutableStateListOf<Screen.Stats>(Screen.Stats.Main)
+
+    private val _selectedTopicId = MutableStateFlow<Long?>(null)
+    val selectedTopicId: StateFlow<Long?> = _selectedTopicId.asStateFlow()
+
+    private val _topicBreakdownPeriod = MutableStateFlow(TopicBreakdownPeriod.WEEK)
+    val topicBreakdownPeriod: StateFlow<TopicBreakdownPeriod> = _topicBreakdownPeriod.asStateFlow()
+
+    val allTopics: StateFlow<List<Topic>> = topicRepository
+        .getAllTopics()
+        .map { it.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { t -> t.name }) }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val currentTopicId: StateFlow<Long> = stateRepository.currentTopicId
 
     /**
      * For the main screen only, the detail screens build their own. Two `CartesianChartHost`s
@@ -120,27 +153,88 @@ class StatsViewModel(
     private fun formatYearDay(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
 
-    val todayStat = statRepository
-        .getTodayStat()
+    private fun ensureNonEmpty(list: List<Stat>, topicId: Long?): List<Stat> =
+        if (list.isNotEmpty()) list
+        else listOf(Stat(LocalDate.now(), topicId ?: Stat.MERGED_TOPIC_ID, 0, 0, 0, 0, 0))
+
+    val todayStat = _selectedTopicId
+        .flatMapLatest { topicId -> statRepository.getTodayStat(topicId) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = null
         )
 
-    val allTimeTotalFocus = statRepository
-        .getAllTimeTotalFocusTime()
+    val todayTotalFocusUnfiltered: StateFlow<Long> = statRepository
+        .getTodayStat(null)
+        .map { it?.totalFocusTime() ?: 0L }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    val allTimeTotalFocus = _selectedTopicId
+        .flatMapLatest { topicId -> statRepository.getAllTimeTotalFocusTime(topicId) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = null
         )
 
-    private val lastWeekStatsFlow = statRepository.getLastNDaysStats(7).filter { it.isNotEmpty() }
+    val streakStats: StateFlow<StreakStats> = combine(
+        statRepository.getAllDailyTotals(),
+        stateRepository.settingsState.map { it.focusGoal }.distinctUntilChanged()
+    ) { dailyTotals, focusGoal ->
+        computeStreakStats(dailyTotals, focusGoal)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StreakStats())
+
+    val topicBreakdownTotals: StateFlow<List<TopicFocusTotal>> = _topicBreakdownPeriod
+        .flatMapLatest { period ->
+            val startDate = LocalDate.now().minusDays((period.days - 1).coerceAtLeast(0).toLong())
+            statRepository.getTopicFocusTotalsSince(startDate)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayTopicTotals: StateFlow<List<TopicFocusTotal>> = statRepository
+        .getTopicFocusTotalsSince(LocalDate.now())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val weekTopicTotals: StateFlow<List<TopicFocusTotal>> = statRepository
+        .getTopicFocusTotalsSince(LocalDate.now().minusDays(6))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val unfilteredLastWeekStats: StateFlow<List<Stat>> = statRepository
+        .getLastNDaysStats(7, null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val recentSessions: StateFlow<List<FocusSession>> = _selectedTopicId
+        .flatMapLatest { topicId ->
+            if (topicId == null) focusSessionRepository.getRecentSessions(50)
+            else focusSessionRepository.getRecentSessionsForTopic(topicId, 50)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todaySessionsCount: StateFlow<Int> = focusSessionRepository
+        .getSessionCountForDate(LocalDate.now())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val weekSessionsCount: StateFlow<Int> = focusSessionRepository
+        .getSessionCountSince(LocalDate.now().minusDays(6))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    private val lastWeekStatsFlow = _selectedTopicId
+        .flatMapLatest { topicId ->
+            statRepository.getLastNDaysStats(7, topicId).map { ensureNonEmpty(it, topicId) }
+        }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
-    private val lastMonthStatsFlow = statRepository.getLastNDaysStats(31).filter { it.isNotEmpty() }
+    private val lastMonthStatsFlow = _selectedTopicId
+        .flatMapLatest { topicId ->
+            statRepository.getLastNDaysStats(31, topicId).map { ensureNonEmpty(it, topicId) }
+        }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
-    private val lastYearStatsFlow = statRepository.getLastNDaysStats(365).filter { it.isNotEmpty() }
+    private val lastYearStatsFlow = _selectedTopicId
+        .flatMapLatest { topicId ->
+            statRepository.getLastNDaysStats(365, topicId).map { ensureNonEmpty(it, topicId) }
+        }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
 
     init {
@@ -218,7 +312,8 @@ class StatsViewModel(
             )
 
     val lastWeekFocusBreakdownValues: StateFlow<Pair<List<Long>, Long>> =
-        statRepository.getLastNDaysAverageFocusTimes(7)
+        _selectedTopicId
+            .flatMapLatest { topicId -> statRepository.getLastNDaysAverageFocusTimes(7, topicId) }
             .map {
                 Pair(
                     listOf(
@@ -256,7 +351,8 @@ class StatsViewModel(
             )
 
     val lastMonthFocusBreakdownValues: StateFlow<Pair<List<Long>, Long>> =
-        statRepository.getLastNDaysAverageFocusTimes(30)
+        _selectedTopicId
+            .flatMapLatest { topicId -> statRepository.getLastNDaysAverageFocusTimes(30, topicId) }
             .map {
                 Pair(
                     listOf(
@@ -299,7 +395,8 @@ class StatsViewModel(
             )
 
     val lastYearFocusBreakdownValues: StateFlow<Pair<List<Long>, Long>> =
-        statRepository.getLastNDaysAverageFocusTimes(365)
+        _selectedTopicId
+            .flatMapLatest { topicId -> statRepository.getLastNDaysAverageFocusTimes(365, topicId) }
             .map {
                 Pair(
                     listOf(
@@ -317,6 +414,89 @@ class StatsViewModel(
                 started = SharingStarted.WhileSubscribed(5000),
                 initialValue = Pair(listOf(0L, 0L, 0L, 0L), 0L)
             )
+
+    fun selectTopicFilter(topicId: Long?) {
+        _selectedTopicId.value = topicId
+    }
+
+    fun selectTopicBreakdownPeriod(period: TopicBreakdownPeriod) {
+        _topicBreakdownPeriod.value = period
+    }
+
+    fun addManualFocusLog(
+        date: LocalDate,
+        topicId: Long,
+        durationMinutes: Int,
+        quarter: Int,
+        taskTitle: String,
+        note: String
+    ) {
+        val durationMs = durationMinutes.coerceIn(1, 480) * 60_000L
+        val q = quarter.coerceIn(1, 4)
+        viewModelScope.launch(Dispatchers.IO) {
+            statRepository.addFocusTimeOnDate(
+                date = date,
+                topicId = topicId,
+                quarter = q,
+                focusTime = durationMs
+            )
+            val representativeTime = when (q) {
+                1 -> LocalTime.of(3, 0)
+                2 -> LocalTime.of(9, 0)
+                3 -> LocalTime.of(15, 0)
+                else -> LocalTime.of(21, 0)
+            }
+            val epochMs = if (date == LocalDate.now()) {
+                System.currentTimeMillis()
+            } else {
+                date.atTime(representativeTime).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }
+            focusSessionRepository.insertSession(
+                FocusSession(
+                    date = date,
+                    topicId = topicId,
+                    durationMs = durationMs,
+                    quarter = q,
+                    taskTitle = taskTitle.trim(),
+                    note = note.trim(),
+                    completedAtEpochMs = epochMs,
+                    isManual = true
+                )
+            )
+        }
+    }
+
+    fun updateSessionNote(sessionId: Long, note: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            focusSessionRepository.updateNote(sessionId, note.trim())
+        }
+    }
+
+    fun deleteManualSession(session: FocusSession) {
+        if (!session.isManual) return
+        viewModelScope.launch(Dispatchers.IO) {
+            focusSessionRepository.deleteSessionById(session.id)
+            statRepository.subtractFocusTimeOnDate(
+                date = session.date,
+                topicId = session.topicId,
+                quarter = session.quarter,
+                focusTime = session.durationMs
+            )
+        }
+    }
+
+    suspend fun buildExportCsv(): String {
+        val dailyStats = statRepository.getAllDailyStatsSnapshot()
+        val sessions = focusSessionRepository.getAllSessionsSnapshot()
+        val topicsById = allTopics.value.associateBy { it.id }
+        val goalMs = stateRepository.settingsState.value.focusGoal
+        return StatsCsvBuilder.buildCsv(
+            dailyStats = dailyStats,
+            sessions = sessions,
+            topicsById = topicsById,
+            focusGoalMs = goalMs
+        )
+    }
 
     fun generateSampleData() {
         if (appInfo.debug) {
