@@ -17,8 +17,9 @@
 
 package org.nsh07.pomodoro.updates
 
-import java.math.BigDecimal
 import java.net.URI
+import java.security.MessageDigest
+import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 
@@ -49,32 +50,54 @@ data class HaokeClientIdentity(
     val channel: String,
     val currentVersionCode: Long,
     val currentVersionName: String,
-    val installedCertificateSha256: String?
+    val installedCertificateSha256: String?,
+    val deviceSdkInt: Int = 26,
+    val deviceSupportedAbis: List<String> = emptyList(),
+    val preferChinese: Boolean = true
 )
 
 data class HaokeReleaseInfo(
+    val releaseId: String,
     val versionName: String,
     val versionCode: Long,
     val title: String,
     val releaseNotes: String,
     val actionUrl: String,
     val publishedAt: String?,
-    val signerSha256: String?
+    val signerSha256: String,
+    val apkSha256: String,
+    val sizeBytes: Long,
+    val minSdk: Int,
+    val abis: List<String>
 )
 
 sealed interface HaokeManifestVerificationResult {
-    data class UpdateAvailable(val release: HaokeReleaseInfo) : HaokeManifestVerificationResult
-    data class UpToDate(val reason: String) : HaokeManifestVerificationResult
+    data class UpdateAvailable(
+        val release: HaokeReleaseInfo,
+        val feedRevision: Long,
+        val payloadSha256: String
+    ) : HaokeManifestVerificationResult
+
+    data class UpToDate(
+        val reason: String,
+        val feedRevision: Long? = null,
+        val payloadSha256: String? = null
+    ) : HaokeManifestVerificationResult
+
     data class Rejected(val reason: String) : HaokeManifestVerificationResult
 }
 
 /**
- * Verifies Haoke Android v1 Ed25519-signed client update manifests using RFC 8785 JCS
- * canonicalization and strict fail-closed validation.
+ * Verifies Haoke Android v1 Ed25519-signed client update envelopes over exact decoded payload bytes
+ * with strict fail-closed validation (signature, identity, certificate, window, rollback, ABI/SDK).
  */
 object HaokeUpdateManifestVerifier {
     private val ALLOWED_HOSTS = setOf("haoke.org", "www.haoke.org")
     private val SHA256_REGEX = Regex("^[0-9a-f]{64}$")
+    private const val MAX_ENVELOPE_BYTES = 65_536
+    private const val MAX_PAYLOAD_BYTES = 32_768
+    private const val MAX_VALIDITY_SECONDS = 48L * 3600L
+    private const val MAX_ISSUED_AT_CLOCK_SKEW_SECONDS = 5L * 60L
 
     fun buildEndpointUrl(
         applicationId: String,
@@ -100,14 +123,21 @@ object HaokeUpdateManifestVerifier {
         rawJson: String,
         client: HaokeClientIdentity,
         trust: HaokeUpdateTrustConfig = HaokeUpdateTrustConfig(),
-        now: Instant = Instant.now()
+        now: Instant = Instant.now(),
+        lastSeenRevision: Long = -1L,
+        lastSeenPayloadSha256: String? = null
     ): HaokeManifestVerificationResult {
+        if (rawJson.toByteArray(Charsets.UTF_8).size > MAX_ENVELOPE_BYTES) {
+            return HaokeManifestVerificationResult.Rejected("envelope_too_large")
+        }
+
         val root = runCatching { SimpleJsonParser.parse(rawJson) }.getOrNull() as? JsonVal.Obj
             ?: return HaokeManifestVerificationResult.Rejected("invalid_json")
 
-        val envelopeVersion = root.intField("schemaVersion")
-        if (envelopeVersion != 1) {
-            return HaokeManifestVerificationResult.Rejected("unsupported_envelope_schema")
+        val algorithm = root.stringField("algorithm")
+            ?: return HaokeManifestVerificationResult.Rejected("missing_algorithm")
+        if (algorithm != "Ed25519") {
+            return HaokeManifestVerificationResult.Rejected("unsupported_algorithm")
         }
 
         val keyId = root.stringField("keyId")
@@ -116,47 +146,71 @@ object HaokeUpdateManifestVerifier {
             return HaokeManifestVerificationResult.Rejected("untrusted_key_id")
         }
 
+        val payloadB64 = root.stringField("payload")
+            ?: return HaokeManifestVerificationResult.Rejected("missing_payload")
+        val payloadBytes = decodeStandardBase64(payloadB64)
+            ?: return HaokeManifestVerificationResult.Rejected("invalid_payload_base64")
+        if (payloadBytes.isEmpty() || payloadBytes.size > MAX_PAYLOAD_BYTES) {
+            return HaokeManifestVerificationResult.Rejected("invalid_payload_size")
+        }
+
         val signatureB64 = root.stringField("signature")
             ?: return HaokeManifestVerificationResult.Rejected("missing_signature")
-        val signatureBytes = decodeBase64Flexible(signatureB64)
+        val signatureBytes = decodeStandardBase64(signatureB64)
             ?: return HaokeManifestVerificationResult.Rejected("invalid_signature_base64")
-        val publicKeyBytes = decodeBase64Flexible(trust.trustedPublicKeyBase64)
+        if (signatureBytes.size != 64) {
+            return HaokeManifestVerificationResult.Rejected("invalid_signature_length")
+        }
+
+        val publicKeyBytes = decodeStandardBase64(trust.trustedPublicKeyBase64)
             ?: return HaokeManifestVerificationResult.Rejected("invalid_pinned_public_key")
+        if (publicKeyBytes.size != 32) {
+            return HaokeManifestVerificationResult.Rejected("invalid_pinned_public_key")
+        }
 
-        val manifestObj = root.fields["manifest"] as? JsonVal.Obj
-            ?: return HaokeManifestVerificationResult.Rejected("missing_manifest")
-
-        // Canonicalize manifest via RFC 8785 JCS and verify Ed25519 signature before trusting any field.
-        val canonicalBytes = JcsCanonicalizer.canonicalize(manifestObj).toByteArray(Charsets.UTF_8)
-        if (!Ed25519Verifier.verify(canonicalBytes, signatureBytes, publicKeyBytes)) {
+        // Verify Ed25519 signature over the exact decoded payload bytes BEFORE parsing or trusting JSON.
+        if (!Ed25519Verifier.verify(payloadBytes, signatureBytes, publicKeyBytes)) {
             return HaokeManifestVerificationResult.Rejected("invalid_ed25519_signature")
         }
 
-        // Validate manifest schema & identity bindings.
-        if (manifestObj.intField("schemaVersion") != 1) {
-            return HaokeManifestVerificationResult.Rejected("unsupported_manifest_schema")
+        val payloadSha256 = sha256Hex(payloadBytes)
+        val payloadText = runCatching { payloadBytes.toString(Charsets.UTF_8) }.getOrNull()
+            ?: return HaokeManifestVerificationResult.Rejected("invalid_payload_utf8")
+        val payloadObj = runCatching { SimpleJsonParser.parse(payloadText) }.getOrNull() as? JsonVal.Obj
+            ?: return HaokeManifestVerificationResult.Rejected("invalid_payload_json")
+
+        // Validate payload schema, identity & monotonic revision.
+        if (payloadObj.intField("schemaVersion") != 1) {
+            return HaokeManifestVerificationResult.Rejected("unsupported_payload_schema")
         }
-        val platform = manifestObj.stringField("platform")?.lowercase()
-        if (platform != "android") {
-            return HaokeManifestVerificationResult.Rejected("platform_mismatch")
-        }
-        val softwareId = manifestObj.stringField("softwareId")
-        if (softwareId != trust.softwareId) {
-            return HaokeManifestVerificationResult.Rejected("software_id_mismatch")
-        }
-        val manifestAppId = manifestObj.stringField("applicationId")
+        val manifestAppId = payloadObj.stringField("applicationId")
         if (manifestAppId != client.applicationId) {
             return HaokeManifestVerificationResult.Rejected("application_id_mismatch")
         }
-        val manifestChannel = manifestObj.stringField("channel")?.lowercase()
-        if (manifestChannel != client.channel.lowercase()) {
+        val manifestChannel = payloadObj.stringField("channel")
+        if (manifestChannel == null || manifestChannel != client.channel.lowercase()) {
             return HaokeManifestVerificationResult.Rejected("channel_mismatch")
         }
+        val revision = payloadObj.longField("revision")
+        if (revision == null || revision < 0L) {
+            return HaokeManifestVerificationResult.Rejected("invalid_revision")
+        }
+        if (lastSeenRevision >= 0L) {
+            if (revision < lastSeenRevision) {
+                return HaokeManifestVerificationResult.Rejected("revision_rollback")
+            }
+            if (revision == lastSeenRevision &&
+                !lastSeenPayloadSha256.isNullOrBlank() &&
+                payloadSha256 != lastSeenPayloadSha256
+            ) {
+                return HaokeManifestVerificationResult.Rejected("same_revision_content_changed")
+            }
+        }
 
-        // Validate temporal window (issuedAt / expiresAt).
-        val issuedAtStr = manifestObj.stringField("issuedAt")
+        // Validate temporal window (max 48h validity, max 5min future issuedAt skew).
+        val issuedAtStr = payloadObj.stringField("issuedAt")
             ?: return HaokeManifestVerificationResult.Rejected("missing_issued_at")
-        val expiresAtStr = manifestObj.stringField("expiresAt")
+        val expiresAtStr = payloadObj.stringField("expiresAt")
             ?: return HaokeManifestVerificationResult.Rejected("missing_expires_at")
         val issuedAt = runCatching { Instant.parse(issuedAtStr) }.getOrNull()
             ?: return HaokeManifestVerificationResult.Rejected("invalid_issued_at")
@@ -165,44 +219,69 @@ object HaokeUpdateManifestVerifier {
         if (!expiresAt.isAfter(issuedAt)) {
             return HaokeManifestVerificationResult.Rejected("invalid_time_window")
         }
+        if (Duration.between(issuedAt, expiresAt).seconds > MAX_VALIDITY_SECONDS) {
+            return HaokeManifestVerificationResult.Rejected("validity_window_too_long")
+        }
+        if (issuedAt.isAfter(now.plusSeconds(MAX_ISSUED_AT_CLOCK_SKEW_SECONDS))) {
+            return HaokeManifestVerificationResult.Rejected("issued_at_in_future")
+        }
         if (now.isAfter(expiresAt)) {
             return HaokeManifestVerificationResult.Rejected("manifest_expired")
         }
 
-        val status = manifestObj.stringField("status")?.lowercase()
+        val status = payloadObj.stringField("status")
             ?: return HaokeManifestVerificationResult.Rejected("missing_status")
+        val releaseField = payloadObj.fields["release"]
+
         if (status == "none" || status == "withdrawn") {
-            return HaokeManifestVerificationResult.UpToDate("status_$status")
+            if (releaseField != null && releaseField !== JsonVal.Null) {
+                return HaokeManifestVerificationResult.Rejected("non_null_release_for_inactive_status")
+            }
+            return HaokeManifestVerificationResult.UpToDate("status_$status", revision, payloadSha256)
         }
-        if (status != "available") {
+        if (status != "published") {
             return HaokeManifestVerificationResult.Rejected("unknown_status")
         }
 
-        val latest = manifestObj.fields["latestRelease"] as? JsonVal.Obj
-            ?: return HaokeManifestVerificationResult.Rejected("missing_latest_release")
+        val release = releaseField as? JsonVal.Obj
+            ?: return HaokeManifestVerificationResult.Rejected("missing_release")
 
-        val releaseVersionCode = latest.longField("versionCode")
+        val releaseId = release.stringField("releaseId")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return HaokeManifestVerificationResult.Rejected("missing_release_id")
+        val softwareId = release.stringField("softwareId")
+        if (softwareId != trust.softwareId) {
+            return HaokeManifestVerificationResult.Rejected("software_id_mismatch")
+        }
+        val releaseVersionCode = release.longField("versionCode")?.takeIf { it > 0L }
             ?: return HaokeManifestVerificationResult.Rejected("missing_version_code")
-        val releaseVersionName = latest.stringField("versionName")?.trim()?.takeIf { it.isNotEmpty() }
+        val releaseVersionName = release.stringField("versionName")?.trim()?.takeIf { it.isNotEmpty() }
             ?: return HaokeManifestVerificationResult.Rejected("missing_version_name")
+        val publishedAt = release.stringField("publishedAt")?.trim()
+            ?.takeIf { runCatching { Instant.parse(it) }.isSuccess }
+            ?: return HaokeManifestVerificationResult.Rejected("invalid_published_at")
+
+        val apkSha256 = release.stringField("apkSha256")?.trim()?.lowercase()
+        if (apkSha256 == null || !SHA256_REGEX.matches(apkSha256)) {
+            return HaokeManifestVerificationResult.Rejected("invalid_apk_sha256")
+        }
+        val sizeBytes = release.longField("sizeBytes")?.takeIf { it > 0L }
+            ?: return HaokeManifestVerificationResult.Rejected("invalid_size_bytes")
 
         // Verify APK signing certificate continuity (fail closed on stable release channel).
         val expectedCert = when {
             client.channel.equals("stable", ignoreCase = true) -> trust.stableCertificateSha256.lowercase()
             else -> client.installedCertificateSha256?.lowercase()
         }
-        val manifestSigner = latest.stringField("signerSha256")
+        val manifestCert = release.stringField("certificateSha256")
             ?.replace(":", "")
             ?.trim()
             ?.lowercase()
-            ?.takeIf { it.isNotEmpty() }
+            ?.takeIf { SHA256_REGEX.matches(it) }
+            ?: return HaokeManifestVerificationResult.Rejected("missing_or_invalid_certificate_sha256")
 
         if (expectedCert != null) {
-            if (manifestSigner == null || !SHA256_REGEX.matches(manifestSigner)) {
-                return HaokeManifestVerificationResult.Rejected("missing_or_invalid_signer_sha256")
-            }
-            if (manifestSigner != expectedCert) {
-                return HaokeManifestVerificationResult.Rejected("signer_sha256_mismatch")
+            if (manifestCert != expectedCert) {
+                return HaokeManifestVerificationResult.Rejected("certificate_sha256_mismatch")
             }
             val installedCert = client.installedCertificateSha256?.replace(":", "")?.trim()?.lowercase()
             if (installedCert != null && client.channel.equals("stable", ignoreCase = true) && installedCert != expectedCert) {
@@ -210,47 +289,79 @@ object HaokeUpdateManifestVerifier {
             }
         }
 
-        // Prevent downgrade or same-version prompting.
+        val pageUrl = release.stringField("pageUrl")?.trim()
+            ?: return HaokeManifestVerificationResult.Rejected("missing_page_url")
+        if (!isSafeOfficialActionUrl(pageUrl)) {
+            return HaokeManifestVerificationResult.Rejected("unsafe_page_url")
+        }
+
+        val minSdk = release.intField("minSdk")?.takeIf { it > 0 }
+            ?: return HaokeManifestVerificationResult.Rejected("invalid_min_sdk")
+        val abisArr = release.fields["abis"] as? JsonVal.Arr
+            ?: return HaokeManifestVerificationResult.Rejected("missing_abis")
+        val abis = abisArr.items.mapNotNull { (it as? JsonVal.Str)?.value?.trim()?.takeIf { s -> s.isNotEmpty() } }
+        if (abis.isEmpty() || abis.size != abisArr.items.size) {
+            return HaokeManifestVerificationResult.Rejected("invalid_abis")
+        }
+
+        // Localized release notes ({ "zh": "...", "en": "..." }).
+        val notesVal = release.fields["notes"]
+        val releaseNotes = when (notesVal) {
+            is JsonVal.Obj -> {
+                val zh = notesVal.stringField("zh")?.trim().orEmpty()
+                val en = notesVal.stringField("en")?.trim().orEmpty()
+                if (client.preferChinese) {
+                    zh.ifBlank { en }
+                } else {
+                    en.ifBlank { zh }
+                }
+            }
+            is JsonVal.Str -> notesVal.value.trim()
+            else -> ""
+        }
+
+        // Device compatibility & monotonic version checks.
+        if (client.deviceSdkInt < minSdk) {
+            return HaokeManifestVerificationResult.UpToDate("incompatible_min_sdk", revision, payloadSha256)
+        }
+        if (client.deviceSupportedAbis.isNotEmpty() && client.deviceSupportedAbis.none { it in abis }) {
+            return HaokeManifestVerificationResult.UpToDate("incompatible_abi", revision, payloadSha256)
+        }
         if (releaseVersionCode <= client.currentVersionCode) {
-            return HaokeManifestVerificationResult.UpToDate("already_latest")
+            return HaokeManifestVerificationResult.UpToDate("already_latest", revision, payloadSha256)
         }
 
-        val actionUrl = (latest.stringField("actionUrl")
-            ?: latest.stringField("pageUrl")
-            ?: latest.stringField("downloadPageUrl"))
-            ?.trim()
-            ?: return HaokeManifestVerificationResult.Rejected("missing_action_url")
-
-        if (!isSafeOfficialActionUrl(actionUrl)) {
-            return HaokeManifestVerificationResult.Rejected("unsafe_action_url")
-        }
-
-        val title = latest.stringField("title")?.trim().orEmpty()
-        val releaseNotes = (latest.stringField("releaseNotes")
-            ?: latest.stringField("notes")
-            ?: latest.stringField("changelog"))
-            ?.trim()
-            .orEmpty()
-        val publishedAt = latest.stringField("publishedAt")?.trim()
+        val title = release.stringField("title")?.trim().orEmpty()
 
         return HaokeManifestVerificationResult.UpdateAvailable(
-            HaokeReleaseInfo(
+            release = HaokeReleaseInfo(
+                releaseId = releaseId,
                 versionName = releaseVersionName,
                 versionCode = releaseVersionCode,
                 title = title,
                 releaseNotes = releaseNotes,
-                actionUrl = actionUrl,
+                actionUrl = pageUrl,
                 publishedAt = publishedAt,
-                signerSha256 = manifestSigner
-            )
+                signerSha256 = manifestCert,
+                apkSha256 = apkSha256,
+                sizeBytes = sizeBytes,
+                minSdk = minSdk,
+                abis = abis
+            ),
+            feedRevision = revision,
+            payloadSha256 = payloadSha256
         )
     }
 
-    private fun decodeBase64Flexible(raw: String): ByteArray? {
+    private fun decodeStandardBase64(raw: String): ByteArray? {
         val cleaned = raw.trim()
         if (cleaned.isEmpty()) return null
         return runCatching { Base64.getDecoder().decode(cleaned) }.getOrNull()
-            ?: runCatching { Base64.getUrlDecoder().decode(cleaned) }.getOrNull()
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }
 
@@ -361,7 +472,7 @@ internal object SimpleJsonParser {
         }
 
         private fun parseString(): String {
-            pos++ // '"'
+            pos++ // opening '"'
             val sb = StringBuilder()
             while (!eof()) {
                 val c = s[pos++]
@@ -384,11 +495,11 @@ internal object SimpleJsonParser {
                                 pos += 4
                                 sb.append(code.toChar())
                             }
-                            else -> error("Invalid escape \\$esc")
+                            else -> error("Invalid escape '\\$esc'")
                         }
                     }
                     else -> {
-                        require(c.code >= 0x20) { "Unescaped control char in string" }
+                        require(c.code >= 0x20) { "Unescaped control char" }
                         sb.append(c)
                     }
                 }
@@ -399,21 +510,22 @@ internal object SimpleJsonParser {
         private fun parseNumber(): JsonVal.Num {
             val start = pos
             if (s[pos] == '-') pos++
-            require(!eof() && s[pos] in '0'..'9') { "Invalid number at $pos" }
+            require(!eof()) { "Invalid number" }
             if (s[pos] == '0') {
                 pos++
             } else {
+                require(s[pos] in '1'..'9') { "Invalid number digit" }
                 while (!eof() && s[pos] in '0'..'9') pos++
             }
             if (!eof() && s[pos] == '.') {
                 pos++
-                require(!eof() && s[pos] in '0'..'9') { "Invalid fraction at $pos" }
+                require(!eof() && s[pos] in '0'..'9') { "Invalid fraction" }
                 while (!eof() && s[pos] in '0'..'9') pos++
             }
             if (!eof() && (s[pos] == 'e' || s[pos] == 'E')) {
                 pos++
                 if (!eof() && (s[pos] == '+' || s[pos] == '-')) pos++
-                require(!eof() && s[pos] in '0'..'9') { "Invalid exponent at $pos" }
+                require(!eof() && s[pos] in '0'..'9') { "Invalid exponent" }
                 while (!eof() && s[pos] in '0'..'9') pos++
             }
             return JsonVal.Num(s.substring(start, pos))
@@ -423,90 +535,5 @@ internal object SimpleJsonParser {
             require(s.startsWith(lit, pos)) { "Expected $lit at $pos" }
             pos += lit.length
         }
-    }
-}
-
-/**
- * RFC 8785 JSON Canonicalization Scheme (JCS).
- */
-internal object JcsCanonicalizer {
-    fun canonicalize(value: JsonVal): String {
-        val sb = StringBuilder()
-        write(value, sb)
-        return sb.toString()
-    }
-
-    private fun write(v: JsonVal, sb: StringBuilder) {
-        when (v) {
-            is JsonVal.Null -> sb.append("null")
-            is JsonVal.Bool -> sb.append(if (v.value) "true" else "false")
-            is JsonVal.Str -> writeString(v.value, sb)
-            is JsonVal.Num -> writeNumber(v.raw, sb)
-            is JsonVal.Arr -> {
-                sb.append('[')
-                v.items.forEachIndexed { idx, item ->
-                    if (idx > 0) sb.append(',')
-                    write(item, sb)
-                }
-                sb.append(']')
-            }
-            is JsonVal.Obj -> {
-                sb.append('{')
-                val sortedKeys = v.fields.keys.sortedWith(UTF16_COMPARATOR)
-                sortedKeys.forEachIndexed { idx, key ->
-                    if (idx > 0) sb.append(',')
-                    writeString(key, sb)
-                    sb.append(':')
-                    write(v.fields.getValue(key), sb)
-                }
-                sb.append('}')
-            }
-        }
-    }
-
-    private fun writeString(str: String, sb: StringBuilder) {
-        sb.append('"')
-        for (c in str) {
-            when (c) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\b' -> sb.append("\\b")
-                '\u000C' -> sb.append("\\f")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> {
-                    if (c.code < 0x20) {
-                        sb.append(String.format("\\u%04x", c.code))
-                    } else {
-                        sb.append(c)
-                    }
-                }
-            }
-        }
-        sb.append('"')
-    }
-
-    private fun writeNumber(raw: String, sb: StringBuilder) {
-        val d = raw.toDouble()
-        if (d == 0.0) {
-            sb.append('0')
-            return
-        }
-        val bd = BigDecimal(raw).stripTrailingZeros()
-        if (bd.scale() <= 0 && bd.abs() < BigDecimal("1e21")) {
-            sb.append(bd.toPlainString())
-        } else {
-            sb.append(d.toString().lowercase())
-        }
-    }
-
-    private val UTF16_COMPARATOR = Comparator<String> { a, b ->
-        val minLen = minOf(a.length, b.length)
-        for (i in 0 until minLen) {
-            val diff = a[i].code - b[i].code
-            if (diff != 0) return@Comparator diff
-        }
-        a.length - b.length
     }
 }

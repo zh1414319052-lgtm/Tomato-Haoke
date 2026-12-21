@@ -27,19 +27,63 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 
-class AndroidHaokeUpdateStore(context: Context) : HaokeUpdateStore {
+class AndroidHaokeUpdateStore(
+    context: Context,
+    scopeKey: String
+) : HaokeUpdateStore {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefix = "${scopeKey}_"
 
-    override fun getIgnoredVersionCode(): Long = prefs.getLong(KEY_IGNORED_VERSION_CODE, -1L)
+    override fun getIgnoredVersionCode(): Long =
+        prefs.getLong(prefix + KEY_IGNORED_VERSION_CODE, -1L)
 
     override fun setIgnoredVersionCode(versionCode: Long) {
-        prefs.edit().putLong(KEY_IGNORED_VERSION_CODE, versionCode).apply()
+        prefs.edit().putLong(prefix + KEY_IGNORED_VERSION_CODE, versionCode).apply()
+    }
+
+    override fun getSnoozedVersionCode(): Long =
+        prefs.getLong(prefix + KEY_SNOOZED_VERSION_CODE, -1L)
+
+    override fun getSnoozeUntilEpochMs(): Long =
+        prefs.getLong(prefix + KEY_SNOOZE_UNTIL_MS, 0L)
+
+    override fun setSnoozed(versionCode: Long, untilEpochMs: Long) {
+        prefs.edit()
+            .putLong(prefix + KEY_SNOOZED_VERSION_CODE, versionCode)
+            .putLong(prefix + KEY_SNOOZE_UNTIL_MS, untilEpochMs)
+            .apply()
+    }
+
+    override fun getAcknowledgedVersionCode(): Long =
+        prefs.getLong(prefix + KEY_ACKNOWLEDGED_VERSION_CODE, -1L)
+
+    override fun setAcknowledgedVersionCode(versionCode: Long) {
+        prefs.edit().putLong(prefix + KEY_ACKNOWLEDGED_VERSION_CODE, versionCode).apply()
+    }
+
+    override fun getLastSeenRevision(): Long =
+        prefs.getLong(prefix + KEY_LAST_SEEN_REVISION, -1L)
+
+    override fun getLastSeenPayloadSha256(): String? =
+        prefs.getString(prefix + KEY_LAST_SEEN_PAYLOAD_SHA256, null)
+
+    override fun setLastSeenCheckpoint(revision: Long, payloadSha256: String) {
+        prefs.edit()
+            .putLong(prefix + KEY_LAST_SEEN_REVISION, revision)
+            .putString(prefix + KEY_LAST_SEEN_PAYLOAD_SHA256, payloadSha256)
+            .apply()
     }
 
     companion object {
-        private const val PREFS_NAME = "haoke_client_updates_prefs"
+        private const val PREFS_NAME = "haoke_client_updates_prefs_v1"
         private const val KEY_IGNORED_VERSION_CODE = "ignored_version_code"
+        private const val KEY_SNOOZED_VERSION_CODE = "snoozed_version_code"
+        private const val KEY_SNOOZE_UNTIL_MS = "snooze_until_ms"
+        private const val KEY_ACKNOWLEDGED_VERSION_CODE = "acknowledged_version_code"
+        private const val KEY_LAST_SEEN_REVISION = "last_seen_revision"
+        private const val KEY_LAST_SEEN_PAYLOAD_SHA256 = "last_seen_payload_sha256"
     }
 }
 
@@ -80,9 +124,9 @@ class AndroidHaokeManifestFetcher : HaokeManifestFetcher {
     }
 
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 5_000
-        private const val READ_TIMEOUT_MS = 8_000
-        private const val MAX_RESPONSE_BYTES = 64 * 1024
+        private const val CONNECT_TIMEOUT_MS = 8_000
+        private const val READ_TIMEOUT_MS = 12_000
+        private const val MAX_RESPONSE_BYTES = 65_536
     }
 }
 
@@ -91,17 +135,25 @@ object AndroidHaokeClientFactory {
         val appContext = context.applicationContext
         val applicationId = BuildConfig.APPLICATION_ID
         val channel = if (BuildConfig.DEBUG || applicationId.endsWith(".debug")) "qa" else "stable"
-        val identity = HaokeClientIdentity(
-            applicationId = applicationId,
-            channel = channel,
-            currentVersionCode = BuildConfig.VERSION_CODE.toLong(),
-            currentVersionName = BuildConfig.VERSION_NAME,
-            installedCertificateSha256 = readInstalledSigningCertSha256(appContext)
-        )
+        val certSha256 = readInstalledSigningCertSha256(appContext)
+        val supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty()
+        val scopeKey = "${applicationId}_${channel}_${certSha256?.take(12) ?: "nocert"}"
+
         return HaokeUpdateCoreController(
-            clientIdentity = identity,
+            clientIdentityProvider = {
+                HaokeClientIdentity(
+                    applicationId = applicationId,
+                    channel = channel,
+                    currentVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                    currentVersionName = BuildConfig.VERSION_NAME,
+                    installedCertificateSha256 = certSha256,
+                    deviceSdkInt = Build.VERSION.SDK_INT,
+                    deviceSupportedAbis = supportedAbis,
+                    preferChinese = Locale.getDefault().language.equals("zh", ignoreCase = true)
+                )
+            },
             fetcher = AndroidHaokeManifestFetcher(),
-            store = AndroidHaokeUpdateStore(appContext),
+            store = AndroidHaokeUpdateStore(appContext, scopeKey),
             trustConfig = HaokeUpdateTrustConfig()
         )
     }

@@ -33,6 +33,17 @@ import java.time.Instant
 interface HaokeUpdateStore {
     fun getIgnoredVersionCode(): Long
     fun setIgnoredVersionCode(versionCode: Long)
+
+    fun getSnoozedVersionCode(): Long = -1L
+    fun getSnoozeUntilEpochMs(): Long = 0L
+    fun setSnoozed(versionCode: Long, untilEpochMs: Long) {}
+
+    fun getAcknowledgedVersionCode(): Long = -1L
+    fun setAcknowledgedVersionCode(versionCode: Long) {}
+
+    fun getLastSeenRevision(): Long = -1L
+    fun getLastSeenPayloadSha256(): String? = null
+    fun setLastSeenCheckpoint(revision: Long, payloadSha256: String) {}
 }
 
 interface HaokeManifestFetcher {
@@ -52,20 +63,43 @@ data class HaokeUpdateUiState(
 
 /**
  * Single-flight Haoke update coordinator:
- * - Quiet automatic foreground checks with 60s debounce & max 2 bounded retries (6s, 20s)
- * - Manual checks bypass debounce and ignored-version suppression, returning explicit feedback
- * - Session-only "Later" deferral + persisted "Ignore this version" preference
+ * - Quiet automatic foreground checks with 60s debounce & max 2 bounded retries (60s, 300s default)
+ * - Manual checks bypass debounce, snooze, acknowledgement & ignore without bypassing security validation
+ * - Persists feed revision + payload digest anti-rollback checkpoints, 24h Later snooze, Ignore, and Ack
  */
 class HaokeUpdateCoreController(
-    private val clientIdentity: HaokeClientIdentity,
+    private val clientIdentityProvider: () -> HaokeClientIdentity,
     private val fetcher: HaokeManifestFetcher,
     private val store: HaokeUpdateStore,
     private val trustConfig: HaokeUpdateTrustConfig = HaokeUpdateTrustConfig(),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val nowInstant: () -> Instant = { Instant.now() },
     private val autoCheckDebounceMs: Long = 60_000L,
-    private val retryDelaysMs: List<Long> = listOf(6_000L, 20_000L)
+    private val snoozeDurationMs: Long = 24L * 3600L * 1000L,
+    private val retryDelaysMs: List<Long> = listOf(60_000L, 300_000L)
 ) {
+    constructor(
+        clientIdentity: HaokeClientIdentity,
+        fetcher: HaokeManifestFetcher,
+        store: HaokeUpdateStore,
+        trustConfig: HaokeUpdateTrustConfig = HaokeUpdateTrustConfig(),
+        clockMillis: () -> Long = { System.currentTimeMillis() },
+        nowInstant: () -> Instant = { Instant.now() },
+        autoCheckDebounceMs: Long = 60_000L,
+        snoozeDurationMs: Long = 24L * 3600L * 1000L,
+        retryDelaysMs: List<Long> = listOf(60_000L, 300_000L)
+    ) : this(
+        clientIdentityProvider = { clientIdentity },
+        fetcher = fetcher,
+        store = store,
+        trustConfig = trustConfig,
+        clockMillis = clockMillis,
+        nowInstant = nowInstant,
+        autoCheckDebounceMs = autoCheckDebounceMs,
+        snoozeDurationMs = snoozeDurationMs,
+        retryDelaysMs = retryDelaysMs
+    )
+
     private val checkMutex = Mutex()
     private val _uiState = MutableStateFlow(HaokeUpdateUiState())
     val uiState: StateFlow<HaokeUpdateUiState> = _uiState.asStateFlow()
@@ -74,7 +108,6 @@ class HaokeUpdateCoreController(
     val events: SharedFlow<HaokeUpdateUiEvent> = _events.asSharedFlow()
 
     private var lastAutoCheckAtMs: Long = -1L
-    private var deferredSessionVersionCode: Long? = null
     private var activeJob: Job? = null
 
     fun triggerAutoCheck(scope: CoroutineScope) {
@@ -97,12 +130,18 @@ class HaokeUpdateCoreController(
         }
     }
 
+    fun cancelPendingChecks() {
+        activeJob?.cancel()
+        activeJob = null
+    }
+
     suspend fun runCheck(manual: Boolean): HaokeManifestVerificationResult {
         if (!checkMutex.tryLock()) {
             return HaokeManifestVerificationResult.UpToDate("already_in_flight")
         }
         try {
             _uiState.value = _uiState.value.copy(isChecking = true)
+            val clientIdentity = clientIdentityProvider()
             val endpoint = HaokeUpdateManifestVerifier.buildEndpointUrl(
                 applicationId = clientIdentity.applicationId,
                 channel = clientIdentity.channel,
@@ -120,9 +159,11 @@ class HaokeUpdateCoreController(
                         rawJson = raw,
                         client = clientIdentity,
                         trust = trustConfig,
-                        now = nowInstant()
+                        now = nowInstant(),
+                        lastSeenRevision = store.getLastSeenRevision(),
+                        lastSeenPayloadSha256 = store.getLastSeenPayloadSha256()
                     )
-                    handleVerificationResult(verified, manual)
+                    handleVerificationResult(verified, clientIdentity, manual)
                     return verified
                 } else {
                     lastError = fetchResult.exceptionOrNull()?.message ?: "network_error"
@@ -144,19 +185,35 @@ class HaokeUpdateCoreController(
 
     private fun handleVerificationResult(
         result: HaokeManifestVerificationResult,
+        clientIdentity: HaokeClientIdentity,
         manual: Boolean
     ) {
         when (result) {
             is HaokeManifestVerificationResult.UpdateAvailable -> {
+                runCatching {
+                    store.setLastSeenCheckpoint(result.feedRevision, result.payloadSha256)
+                }
                 val versionCode = result.release.versionCode
-                val ignored = store.getIgnoredVersionCode()
-                val suppressedByAutoRules = !manual &&
-                    (versionCode == ignored || versionCode == deferredSessionVersionCode)
+                val nowMs = clockMillis()
+                val ignored = store.getIgnoredVersionCode() == versionCode
+                val acknowledged = store.getAcknowledgedVersionCode() == versionCode
+                val snoozed = store.getSnoozedVersionCode() == versionCode &&
+                    nowMs < store.getSnoozeUntilEpochMs()
+                val suppressedByAutoRules = !manual && (ignored || acknowledged || snoozed)
                 if (!suppressedByAutoRules) {
                     _uiState.value = _uiState.value.copy(pendingPrompt = result.release)
                 }
             }
             is HaokeManifestVerificationResult.UpToDate -> {
+                if (result.feedRevision != null && result.payloadSha256 != null) {
+                    runCatching {
+                        store.setLastSeenCheckpoint(result.feedRevision, result.payloadSha256)
+                    }
+                }
+                // Never keep a stale cached prompt alive if server withdrew or no update applies.
+                if (_uiState.value.pendingPrompt != null) {
+                    _uiState.value = _uiState.value.copy(pendingPrompt = null)
+                }
                 if (manual) {
                     _events.tryEmit(HaokeUpdateUiEvent.UpToDateManual(clientIdentity.currentVersionName))
                 }
@@ -172,7 +229,9 @@ class HaokeUpdateCoreController(
     fun onLater() {
         val current = _uiState.value.pendingPrompt
         if (current != null) {
-            deferredSessionVersionCode = current.versionCode
+            runCatching {
+                store.setSnoozed(current.versionCode, clockMillis() + snoozeDurationMs)
+            }
         }
         _uiState.value = _uiState.value.copy(pendingPrompt = null)
     }
@@ -180,18 +239,35 @@ class HaokeUpdateCoreController(
     fun onIgnoreVersion() {
         val current = _uiState.value.pendingPrompt
         if (current != null) {
-            store.setIgnoredVersionCode(current.versionCode)
-            deferredSessionVersionCode = current.versionCode
+            runCatching {
+                store.setIgnoredVersionCode(current.versionCode)
+            }
         }
         _uiState.value = _uiState.value.copy(pendingPrompt = null)
     }
 
     fun onOpenedExternalLink() {
+        val current = _uiState.value.pendingPrompt
+        if (current != null) {
+            runCatching {
+                store.setAcknowledgedVersionCode(current.versionCode)
+            }
+        }
+        _uiState.value = _uiState.value.copy(pendingPrompt = null)
+    }
+
+    fun onDismissedByBack() {
+        val current = _uiState.value.pendingPrompt
+        if (current != null) {
+            runCatching {
+                store.setAcknowledgedVersionCode(current.versionCode)
+            }
+        }
         _uiState.value = _uiState.value.copy(pendingPrompt = null)
     }
 
     fun onPresentationRollback() {
-        // Dialog closed externally without explicit user decision: clear UI prompt without suppressing future auto checks.
+        // Route became unsafe before user saw prompt: clear prompt without consuming reminder state.
         _uiState.value = _uiState.value.copy(pendingPrompt = null)
     }
 }

@@ -90,7 +90,7 @@ fun HaokeUpdateHost(
     val release = uiState.pendingPrompt ?: return
 
     BasicAlertDialog(
-        onDismissRequest = { controller.onLater() }
+        onDismissRequest = { controller.onDismissedByBack() }
     ) {
         Surface(
             color = CustomColors.ceramicSurface,

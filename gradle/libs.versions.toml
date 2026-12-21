@@ -1,8 +1,8 @@
 [versions]
 app-minSdk = "26"
 app-targetSdk = "37"
-app-versionName = "2.0.1-haoke.3"
-app-versionCode = "43"
+app-versionName = "2.0.1-haoke.4"
+app-versionCode = "44"
 
 activityCompose = "1.13.0"
 adaptive = "1.3.0-rc01"
