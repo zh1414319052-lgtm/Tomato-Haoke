@@ -59,6 +59,7 @@ import org.nsh07.pomodoro.service.TimerService
 import org.nsh07.pomodoro.ui.theme.lightScheme
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerMode
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerState
+import org.nsh07.pomodoro.utils.AppLanguageManager
 import org.nsh07.pomodoro.widget.StartServiceAction.Companion.key
 import org.nsh07.pomodoro.widget.components.GlanceText
 
@@ -81,7 +82,7 @@ class TimerAppWidget : GlanceAppWidget(), KoinComponent {
     @Composable
     private fun Content(timerState: TimerState) {
         val size = LocalSize.current
-        val context = LocalContext.current
+        val context = AppLanguageManager.localizedContext(LocalContext.current)
         val circleSize = minOf(256.dp, size.width, size.height)
         val breakMode =
             timerState.timerMode == TimerMode.SHORT_BREAK || timerState.timerMode == TimerMode.LONG_BREAK

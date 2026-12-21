@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -46,12 +47,14 @@ import tomato.shared.generated.resources.restart_app
 import tomato.shared.generated.resources.restore
 import tomato.shared.generated.resources.restore_40dp
 import tomato.shared.generated.resources.restore_dialog_desc
+import tomato.shared.generated.resources.retry
 import tomato.shared.generated.resources.settings
 import kotlin.text.Typography.nbsp
 
 @Composable
 fun BackupBottomSheet(
     backupState: BackupRestoreState,
+    errorMessage: String?,
     onDismissRequest: () -> Unit,
     onStartBackup: (PlatformFile) -> Unit,
     resetBackupState: () -> Unit,
@@ -66,6 +69,7 @@ fun BackupBottomSheet(
 
     BackupBottomSheetTemplate(
         backupState = backupState,
+        errorMessage = errorMessage,
         onDismissRequest = onDismissRequest,
         onStartAction = onStartBackup,
         resetBackupState = resetBackupState,
@@ -86,9 +90,12 @@ fun BackupBottomSheet(
                 }$nbsp>$nbsp${stringResource(Res.string.restore)}</b>"
             )
         ),
-        buttonText = if (backupState == BackupRestoreState.DONE) stringResource(Res.string.exit)
-        else if (selectedFile == null) stringResource(Res.string.choose_folder)
-        else stringResource(Res.string.backup),
+        buttonText = when {
+            backupState == BackupRestoreState.DONE -> stringResource(Res.string.exit)
+            backupState == BackupRestoreState.ERROR && selectedFile != null -> stringResource(Res.string.retry)
+            selectedFile == null -> stringResource(Res.string.choose_folder)
+            else -> stringResource(Res.string.backup)
+        },
         selectedFile = selectedFile,
         modifier = modifier
     )
@@ -97,6 +104,7 @@ fun BackupBottomSheet(
 @Composable
 fun RestoreBottomSheet(
     restoreState: BackupRestoreState,
+    errorMessage: String?,
     onDismissRequest: () -> Unit,
     onStartRestore: (PlatformFile) -> Unit,
     resetRestoreState: () -> Unit,
@@ -111,6 +119,7 @@ fun RestoreBottomSheet(
 
     BackupBottomSheetTemplate(
         backupState = restoreState,
+        errorMessage = errorMessage,
         onDismissRequest = onDismissRequest,
         onStartAction = onStartRestore,
         resetBackupState = resetRestoreState,
@@ -124,9 +133,12 @@ fun RestoreBottomSheet(
         },
         titleText = stringResource(Res.string.restore),
         labelText = htmlToAnnotatedString(stringResource(Res.string.restore_dialog_desc)),
-        buttonText = if (restoreState == BackupRestoreState.DONE) stringResource(Res.string.restart_app)
-        else if (selectedFile == null) stringResource(Res.string.choose_file)
-        else stringResource(Res.string.restore),
+        buttonText = when {
+            restoreState == BackupRestoreState.DONE -> stringResource(Res.string.restart_app)
+            restoreState == BackupRestoreState.ERROR && selectedFile != null -> stringResource(Res.string.retry)
+            selectedFile == null -> stringResource(Res.string.choose_file)
+            else -> stringResource(Res.string.restore)
+        },
         selectedFile = selectedFile,
         modifier = modifier
     )
@@ -137,7 +149,7 @@ fun RestoreBottomSheet(
 fun BackupBottomSheetPreview() {
     var state by remember { mutableStateOf(BackupRestoreState.CHOOSE_FILE) }
     TomatoTheme(dynamicColor = false) {
-        BackupBottomSheet(state, {}, {}, {})
+        BackupBottomSheet(state, null, {}, {}, {})
     }
 
     LaunchedEffect(state) {

@@ -35,12 +35,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.R
+import org.nsh07.pomodoro.ui.rememberOpenExternalUrlCallback
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -49,7 +49,7 @@ fun TomatoPlusPaywallDialog(
     isPlus: Boolean,
     onDismiss: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
+    val openExternalUrl = rememberOpenExternalUrlCallback()
 
     BackHandler(enabled = true, onDismiss)
 
@@ -81,7 +81,7 @@ fun TomatoPlusPaywallDialog(
             )
             Spacer(Modifier.height(16.dp))
             Button(
-                onClick = { uriHandler.openUri("https://coff.ee/nsh07") },
+                onClick = { openExternalUrl("https://coff.ee/nsh07") },
                 shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.bmc))

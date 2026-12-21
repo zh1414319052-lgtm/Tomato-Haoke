@@ -273,7 +273,7 @@ fun AlarmSettings(
 
                 item {
                     SegmentedListItem(
-                        onClick = { scope.launch(Dispatchers.IO) { ringtonePickerLauncherCallback() } },
+                        onClick = { scope.launch { ringtonePickerLauncherCallback() } },
                         leadingContent = {
                             Icon(painterResource(Res.drawable.alarm), null)
                         },

@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -18,5 +19,5 @@
 package org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel
 
 enum class BackupRestoreState {
-    CHOOSE_FILE, LOADING, DONE
+    CHOOSE_FILE, LOADING, DONE, ERROR
 }

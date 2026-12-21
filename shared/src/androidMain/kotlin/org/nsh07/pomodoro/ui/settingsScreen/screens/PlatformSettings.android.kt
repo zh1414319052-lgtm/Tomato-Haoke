@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -17,6 +18,7 @@
 
 package org.nsh07.pomodoro.ui.settingsScreen.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
@@ -39,44 +41,58 @@ import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.ui.settingsScreen.components.LocaleBottomSheet
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.nsh07.pomodoro.utils.AppLanguageManager
+import org.nsh07.pomodoro.utils.ResolvedAppLanguage
 import org.nsh07.pomodoro.utils.androidDeviceManufacturerIs
 import org.nsh07.pomodoro.utils.androidSdkVersionAtLeast
 import tomato.shared.generated.resources.Res
+import tomato.shared.generated.resources.external_link_open_failed
 import tomato.shared.generated.resources.language
+import tomato.shared.generated.resources.language_english
+import tomato.shared.generated.resources.language_simplified_chinese
 import tomato.shared.generated.resources.mobile_text
 import tomato.shared.generated.resources.now_bar
 import tomato.shared.generated.resources.open_in_browser
+import tomato.shared.generated.resources.system_default
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 actual fun PlatformSettings() {
-    val currentLocale =
-        if (androidSdkVersionAtLeast(33)) {
-            LocalLocale.current
-        } else null
-
+    val context = LocalContext.current
     var showLocaleSheet by remember { mutableStateOf(false) }
+
+    val override = AppLanguageManager.getOverride(context)
+    val effectiveLanguage = AppLanguageManager.resolveEffectiveLanguage(context)
+    val effectiveLabel = when (effectiveLanguage) {
+        ResolvedAppLanguage.ZH_CN -> stringResource(Res.string.language_simplified_chinese)
+        ResolvedAppLanguage.EN -> stringResource(Res.string.language_english)
+    }
+    val languageSummary = if (override == AppLanguageManager.OVERRIDE_SYSTEM) {
+        "${stringResource(Res.string.system_default)} ($effectiveLabel)"
+    } else {
+        effectiveLabel
+    }
 
     if (showLocaleSheet)
         LocaleBottomSheet({ showLocaleSheet = it })
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (currentLocale != null)
-            SegmentedListItem(
-                leadingContent = {
-                    Icon(painterResource(Res.drawable.language), contentDescription = null)
-                },
-                supportingContent = {
-                    Text(currentLocale.platformLocale.displayLanguage)
-                },
-                selected = showLocaleSheet,
-                shapes = segmentedListItemShapes(0, 1),
-                colors = listItemColors,
-                onClick = { showLocaleSheet = true }
-            ) { Text(stringResource(Res.string.language)) }
+        SegmentedListItem(
+            leadingContent = {
+                Icon(painterResource(Res.drawable.language), contentDescription = null)
+            },
+            supportingContent = {
+                Text(languageSummary)
+            },
+            selected = showLocaleSheet,
+            shapes = segmentedListItemShapes(0, 1),
+            colors = listItemColors,
+            onClick = { showLocaleSheet = true }
+        ) { Text(stringResource(Res.string.language)) }
 
         if (androidSdkVersionAtLeast(36) && androidDeviceManufacturerIs("samsung")) {
             val uriHandler = LocalUriHandler.current
+            val openFailedMessage = stringResource(Res.string.external_link_open_failed)
             Spacer(Modifier.height(14.dp))
             SegmentedListItem(
                 leadingContent = {
@@ -87,7 +103,13 @@ actual fun PlatformSettings() {
                 },
                 shapes = segmentedListItemShapes(0, 1),
                 colors = listItemColors,
-                onClick = { uriHandler.openUri("https://gist.github.com/nsh07/3b42969aef017d98f72b097f1eca8911") }
+                onClick = {
+                    runCatching {
+                        uriHandler.openUri("https://gist.github.com/nsh07/3b42969aef017d98f72b097f1eca8911")
+                    }.onFailure {
+                        Toast.makeText(context, openFailedMessage, Toast.LENGTH_SHORT).show()
+                    }
+                }
             ) { Text(stringResource(Res.string.now_bar)) }
         }
     }

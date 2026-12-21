@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
@@ -45,20 +46,23 @@ import java.awt.image.BufferedImage
 actual fun AodSystemBarsHandler(
     density: Density,
     windowInfo: WindowInfo,
-    secureAod: Boolean,
-    setTimerFrequency: (Float) -> Unit
+    secureAod: Boolean
 ) {
     val windowState: WindowState = koinInject()
 
     DisposableEffect(Unit) {
-        setTimerFrequency(30f)
         windowState.placement = WindowPlacement.Fullscreen
 
         onDispose {
-            setTimerFrequency(60f)
             windowState.placement = WindowPlacement.Floating
         }
     }
+}
+
+@Composable
+actual fun rememberOpenExternalUrlCallback(): (String) -> Unit {
+    val uriHandler = LocalUriHandler.current
+    return { url -> runCatching { uriHandler.openUri(url) } }
 }
 
 actual fun Modifier.androidSystemGestureExclusion(): Modifier = this

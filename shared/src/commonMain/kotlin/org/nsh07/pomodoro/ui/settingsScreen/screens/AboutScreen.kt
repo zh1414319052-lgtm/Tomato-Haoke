@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -58,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
@@ -71,6 +71,7 @@ import org.nsh07.pomodoro.BuildKonfig
 import org.nsh07.pomodoro.di.FlavorUI
 import org.nsh07.pomodoro.ui.LocalIsPlus
 import org.nsh07.pomodoro.ui.mergePaddingValues
+import org.nsh07.pomodoro.ui.rememberOpenExternalUrlCallback
 import org.nsh07.pomodoro.ui.settingsScreen.components.LicenseBottomSheet
 import org.nsh07.pomodoro.ui.theme.CustomColors.detailPaneTopBarColors
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
@@ -88,13 +89,18 @@ import tomato.shared.generated.resources.app_name
 import tomato.shared.generated.resources.app_name_plus
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.back
+import tomato.shared.generated.resources.developer
 import tomato.shared.generated.resources.discord
 import tomato.shared.generated.resources.email
 import tomato.shared.generated.resources.gavel
 import tomato.shared.generated.resources.github
 import tomato.shared.generated.resources.globe
+import tomato.shared.generated.resources.haoke_community_edition_notice
+import tomato.shared.generated.resources.haoke_tools
+import tomato.shared.generated.resources.haoke_tools_desc
 import tomato.shared.generated.resources.ic_launcher_monochrome
 import tomato.shared.generated.resources.license
+import tomato.shared.generated.resources.open_in_browser
 import tomato.shared.generated.resources.pfp
 import tomato.shared.generated.resources.x
 
@@ -109,7 +115,7 @@ fun AboutScreen(
     val isPlus = LocalIsPlus.current
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val uriHandler = LocalUriHandler.current
+    val openExternalUrl = rememberOpenExternalUrlCallback()
 
     val widthExpanded = currentWindowAdaptiveInfoV2()
         .windowSizeClass
@@ -182,62 +188,68 @@ fun AboutScreen(
             ) {
                 item {
                     Box(Modifier.background(listItemColors.containerColor, topListItemShape)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Icon(
-                                painterResource(Res.drawable.ic_launcher_monochrome),
-                                tint = colorScheme.onPrimaryContainer,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .background(
-                                        colorScheme.primaryContainer,
-                                        MaterialShapes.Cookie12Sided.toShape()
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.ic_launcher_monochrome),
+                                    tint = colorScheme.onPrimaryContainer,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .background(
+                                            colorScheme.primaryContainer,
+                                            MaterialShapes.Cookie12Sided.toShape()
+                                        )
+                                )
+                                Spacer(Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        if (!isPlus) stringResource(Res.string.app_name)
+                                        else stringResource(Res.string.app_name_plus),
+                                        color = colorScheme.onSurface,
+                                        style = typography.titleLarge,
+                                        fontFamily = typography.bodyLarge.fontFamily
                                     )
-                            )
-                            Spacer(Modifier.width(16.dp))
-                            Column {
-                                Text(
-                                    if (!isPlus) stringResource(Res.string.app_name)
-                                    else stringResource(Res.string.app_name_plus),
-                                    color = colorScheme.onSurface,
-                                    style = typography.titleLarge,
-                                    fontFamily = typography.bodyLarge.fontFamily
-                                )
-                                Text(
-                                    text = "${BuildKonfig.VERSION_NAME} (${BuildKonfig.VERSION_CODE})",
-                                    style = typography.labelLarge,
-                                    color = colorScheme.primary
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        uriHandler.openUri("https://discord.gg/MHhBQcxHu6")
-                                    },
-                                    shapes = IconButtonDefaults.shapes()
-                                ) {
-                                    Icon(
-                                        painterResource(Res.drawable.discord),
-                                        contentDescription = "Discord",
-                                        modifier = Modifier.size(24.dp)
+                                    Text(
+                                        text = "${BuildKonfig.VERSION_NAME} (${BuildKonfig.VERSION_CODE})",
+                                        style = typography.labelLarge,
+                                        color = colorScheme.primary
                                     )
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            openExternalUrl("https://discord.gg/MHhBQcxHu6")
+                                        },
+                                        shapes = IconButtonDefaults.shapes()
+                                    ) {
+                                        Icon(
+                                            painterResource(Res.drawable.discord),
+                                            contentDescription = "Discord",
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
 
-                                FilledTonalIconButton(
-                                    onClick = { uriHandler.openUri("https://github.com/nsh07/Tomato") },
-                                    shapes = IconButtonDefaults.shapes()
-                                ) {
-                                    Icon(
-                                        painterResource(Res.drawable.github),
-                                        contentDescription = "GitHub",
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                                    FilledTonalIconButton(
+                                        onClick = { openExternalUrl("https://github.com/nsh07/Tomato") },
+                                        shapes = IconButtonDefaults.shapes()
+                                    ) {
+                                        Icon(
+                                            painterResource(Res.drawable.github),
+                                            contentDescription = "GitHub",
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
                                 }
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = stringResource(Res.string.haoke_community_edition_notice),
+                                style = typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -266,7 +278,7 @@ fun AboutScreen(
                                         fontFamily = typography.bodyLarge.fontFamily
                                     )
                                     Text(
-                                        "Developer",
+                                        stringResource(Res.string.developer),
                                         style = typography.labelLarge,
                                         color = colorScheme.secondary
                                     )
@@ -279,7 +291,7 @@ fun AboutScreen(
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     socialLinks.fastForEach {
                                         FilledTonalIconButton(
-                                            onClick = { uriHandler.openUri(it.url) },
+                                            onClick = { openExternalUrl(it.url) },
                                             shapes = IconButtonDefaults.shapes(),
                                             modifier = Modifier.width(52.dp)
                                         ) {
@@ -304,15 +316,35 @@ fun AboutScreen(
 
                 item {
                     SegmentedListItem(
+                        onClick = { openExternalUrl("https://haoke.org") },
+                        leadingContent = {
+                            Icon(
+                                painterResource(Res.drawable.globe),
+                                tint = colorScheme.primary,
+                                contentDescription = null
+                            )
+                        },
+                        content = { Text(stringResource(Res.string.haoke_tools)) },
+                        supportingContent = { Text(stringResource(Res.string.haoke_tools_desc)) },
+                        trailingContent = { Icon(painterResource(Res.drawable.open_in_browser), null) },
+                        shapes = segmentedListItemShapes(0, 2),
+                        colors = listItemColors
+                    )
+                }
+
+                item {
+                    SegmentedListItem(
                         onClick = { showLicense = true },
                         leadingContent = { Icon(painterResource(Res.drawable.gavel), null) },
                         content = { Text(stringResource(Res.string.license)) },
                         supportingContent = { Text("GNU General Public License Version 3") },
                         selected = showLicense,
-                        shapes = segmentedListItemShapes(0, 1),
+                        shapes = segmentedListItemShapes(1, 2),
                         colors = listItemColors
                     )
                 }
+
+                item { Spacer(Modifier.height(14.dp)) }
             }
         }
     }

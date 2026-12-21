@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -25,20 +26,20 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.nsh07.pomodoro.R
+import org.nsh07.pomodoro.ui.rememberOpenExternalUrlCallback
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TopButton(modifier: Modifier = Modifier) {
-    val uriHandler = LocalUriHandler.current
+    val openExternalUrl = rememberOpenExternalUrlCallback()
     SegmentedListItem(
-        onClick = { uriHandler.openUri("https://coff.ee/nsh07") },
+        onClick = { openExternalUrl("https://coff.ee/nsh07") },
         leadingContent = {
             Icon(
                 painterResource(R.drawable.bmc),
@@ -59,9 +60,9 @@ fun TopButton(modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BottomButton(modifier: Modifier = Modifier) {
-    val uriHandler = LocalUriHandler.current
+    val openExternalUrl = rememberOpenExternalUrlCallback()
     SegmentedListItem(
-        onClick = { uriHandler.openUri("https://hosted.weblate.org/engage/tomato/") },
+        onClick = { openExternalUrl("https://hosted.weblate.org/engage/tomato/") },
         leadingContent = {
             Icon(
                 painterResource(R.drawable.weblate),

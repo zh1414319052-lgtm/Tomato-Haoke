@@ -117,7 +117,8 @@ class StatsViewModel(
     val lastYearChartProducer = CartesianChartModelProducer()
     val lastYearXLabelKey = ExtraStore.Key<List<String>>()
 
-    private val yearDayFormatter = DateTimeFormatter.ofPattern("d MMM")
+    private fun formatYearDay(date: LocalDate): String =
+        date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
 
     val todayStat = statRepository
         .getTodayStat()
@@ -174,7 +175,7 @@ class StatsViewModel(
         viewModelScope.launch(Dispatchers.Default) {
             lastYearStatsFlow.collect { list ->
                 val reversed = list.reversed()
-                val keys = reversed.map { it.date.format(yearDayFormatter) }
+                val keys = reversed.map { formatYearDay(it.date) }
                 val values = reversed.map { it.totalFocusTime() }
 
                 lastYearChartProducer.runTransaction {

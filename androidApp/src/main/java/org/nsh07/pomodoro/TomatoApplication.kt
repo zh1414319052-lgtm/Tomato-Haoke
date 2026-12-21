@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -21,6 +22,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.Context
+import android.content.res.Configuration
 import android.service.quicksettings.TileService
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CoroutineScope
@@ -38,19 +41,18 @@ import org.nsh07.pomodoro.di.servicesModule
 import org.nsh07.pomodoro.di.viewModels
 import org.nsh07.pomodoro.qsTile.TomatoQSTileService
 import org.nsh07.pomodoro.service.TimerManager
+import org.nsh07.pomodoro.utils.AppLanguageManager
 
 class TomatoApplication : Application() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguageManager.wrapContext(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
+        AppLanguageManager.applyToResources(this)
 
         initializePurchases(this)
-
-        val notificationChannel = NotificationChannel(
-            "timer",
-            getString(R.string.timer_progress),
-            NotificationManager.IMPORTANCE_DEFAULT
-        )
-
 
         startKoin {
             androidLogger(Level.INFO)
@@ -66,7 +68,7 @@ class TomatoApplication : Application() {
             )
         }
 
-        get<NotificationManagerCompat>().createNotificationChannel(notificationChannel)
+        ensureTimerNotificationChannel()
 
         // created eagerly so that a stored session is restored however the process was started
         val timerManager = get<TimerManager>()
@@ -80,5 +82,21 @@ class TomatoApplication : Application() {
                 ComponentName(this@TomatoApplication, TomatoQSTileService::class.java)
             )
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguageManager.applyToResources(this)
+        runCatching { ensureTimerNotificationChannel() }
+    }
+
+    private fun ensureTimerNotificationChannel() {
+        val localized = AppLanguageManager.localizedContext(this)
+        val notificationChannel = NotificationChannel(
+            "timer",
+            localized.getString(R.string.timer_progress),
+            NotificationManager.IMPORTANCE_DEFAULT
+        )
+        get<NotificationManagerCompat>().createNotificationChannel(notificationChannel)
     }
 }

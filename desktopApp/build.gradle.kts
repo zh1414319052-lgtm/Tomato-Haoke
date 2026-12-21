@@ -106,7 +106,7 @@ compose.desktop {
  * ```
  */
 fun getNativePackageVersion(semanticVersion: String, versionCode: String): String {
-    val regex = """^(\d+)\.(\d+)\.(\d+)(?:-([a-zA-Z]+)(\d+))?$""".toRegex()
+    val regex = """^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$""".toRegex()
 
     val match = regex.matchEntire(semanticVersion)
         ?: throw IllegalArgumentException("Version string does not match the expected format: $semanticVersion")

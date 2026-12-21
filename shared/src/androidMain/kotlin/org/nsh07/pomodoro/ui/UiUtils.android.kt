@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -56,15 +57,18 @@ import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsAction
 import org.nsh07.pomodoro.utils.androidSdkVersionAtLeast
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.alarm_sound
+import tomato.shared.generated.resources.alarm_sound_silent
 import tomato.shared.generated.resources.app_name
 import tomato.shared.generated.resources.dnd_permission_message
+import tomato.shared.generated.resources.external_link_open_failed
+import tomato.shared.generated.resources.ringtone_picker_unavailable
+import tomato.shared.generated.resources.system_default
 
 @Composable
 actual fun AodSystemBarsHandler(
     density: Density,
     windowInfo: WindowInfo,
-    secureAod: Boolean,
-    setTimerFrequency: (Float) -> Unit
+    secureAod: Boolean
 ) {
     val activity = LocalActivity.current
     val view = LocalView.current
@@ -73,7 +77,6 @@ actual fun AodSystemBarsHandler(
     val insetsController = remember { WindowCompat.getInsetsController(window, view) }
 
     DisposableEffect(Unit) {
-        setTimerFrequency(1f)
         window.addFlags(
             if (secureAod) {
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
@@ -91,7 +94,6 @@ actual fun AodSystemBarsHandler(
         }
 
         onDispose {
-            setTimerFrequency(60f)
             window.clearFlags(
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                         WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
@@ -109,14 +111,35 @@ actual fun AodSystemBarsHandler(
 }
 
 @Composable
+actual fun rememberOpenExternalUrlCallback(): (String) -> Unit {
+    val context = LocalContext.current
+    val failedText = stringResource(Res.string.external_link_open_failed)
+
+    return remember(context, failedText) {
+        { url ->
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                Log.e("ExternalUrl", "Unable to open URL $url: ${e.message}")
+                Toast.makeText(context, failedText, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+@Composable
 actual fun rememberRequestDndPermissionCallback(): (Boolean) -> Unit {
     val context = LocalContext.current
     val inspectionMode = LocalInspectionMode.current
 
     val permissionString =
         stringResource(Res.string.dnd_permission_message, stringResource(Res.string.app_name))
+    val openFailedString = stringResource(Res.string.external_link_open_failed)
 
-    return remember {
+    return remember(context, inspectionMode, permissionString, openFailedString) {
         val notificationManagerService = if (!inspectionMode)
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         else null
@@ -133,9 +156,15 @@ actual fun rememberRequestDndPermissionCallback(): (Boolean) -> Unit {
                     )
                     .show()
 
-                context.startActivity(intent)
+                runCatching {
+                    context.startActivity(intent)
+                }.onFailure {
+                    Toast.makeText(context, openFailedString, Toast.LENGTH_SHORT).show()
+                }
             } else if (!dndEnabled && notificationManagerService?.isNotificationPolicyAccessGranted() == true) {
-                notificationManagerService.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                runCatching {
+                    notificationManagerService.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                }
             }
         }
     }
@@ -156,7 +185,9 @@ actual fun rememberRingtonePickerLauncherCallback(
     alarmSoundFilePath: String?,
     onResult: (SettingsAction) -> Unit
 ): suspend () -> Unit {
-    val alamSoundString = stringResource(Res.string.alarm_sound)
+    val context = LocalContext.current
+    val alarmSoundString = stringResource(Res.string.alarm_sound)
+    val unavailableString = stringResource(Res.string.ringtone_picker_unavailable)
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -172,35 +203,61 @@ actual fun rememberRingtonePickerLauncherCallback(
                     @Suppress("DEPRECATION")
                     result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
                 }
-            onResult(SettingsAction.SaveAlarmSound(uri.toString()))
+            // Empty string represents explicit "Silent" rather than literal "null"
+            onResult(SettingsAction.SaveAlarmSound(uri?.toString() ?: ""))
         }
     }
 
-    val ringtonePickerIntent = remember(alarmSoundFilePath) {
+    val existingUri = remember(alarmSoundFilePath) {
+        if (alarmSoundFilePath.isNullOrBlank() || alarmSoundFilePath == "null") null
+        else alarmSoundFilePath.toUri()
+    }
+
+    val ringtonePickerIntent = remember(existingUri, alarmSoundString) {
         Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
             putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, alamSoundString)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, alarmSoundFilePath?.toUri())
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, alarmSoundString)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
     }
 
-    return { ringtonePickerLauncher.launch(ringtonePickerIntent) }
+    return {
+        withContext(Dispatchers.Main.immediate) {
+            try {
+                ringtonePickerLauncher.launch(ringtonePickerIntent)
+            } catch (e: Exception) {
+                Log.e("AlarmSettings", "Unable to launch ringtone picker: ${e.message}")
+                Toast.makeText(context, unavailableString, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }
 
 @Composable
 actual fun rememberRingtoneNameProviderCallback(): suspend (String?) -> String {
     val context = LocalContext.current
+    val silentLabel = stringResource(Res.string.alarm_sound_silent)
+    val systemDefaultLabel = stringResource(Res.string.system_default)
 
-    return remember {
+    return remember(context, silentLabel, systemDefaultLabel) {
         { alarmSoundFilePath ->
-            withContext(Dispatchers.IO) {
-                try {
-                    RingtoneManager.getRingtone(context, alarmSoundFilePath?.toUri())
-                        ?.getTitle(context) ?: "..."
-                } catch (e: Exception) {
-                    Log.e("AlarmSettings", "Unable to get ringtone title: ${e.message}")
-                    e.printStackTrace()
-                    "..."
+            if (alarmSoundFilePath != null && (alarmSoundFilePath.isBlank() || alarmSoundFilePath == "null")) {
+                silentLabel
+            } else {
+                withContext(Dispatchers.IO) {
+                    try {
+                        val uri = alarmSoundFilePath?.toUri()
+                            ?: Settings.System.DEFAULT_ALARM_ALERT_URI
+                        RingtoneManager.getRingtone(context, uri)
+                            ?.getTitle(context)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: systemDefaultLabel
+                    } catch (e: Exception) {
+                        Log.e("AlarmSettings", "Unable to get ringtone title: ${e.message}")
+                        systemDefaultLabel
+                    }
                 }
             }
         }

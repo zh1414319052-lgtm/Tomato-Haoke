@@ -35,8 +35,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,8 +52,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -91,11 +91,8 @@ import androidx.compose.ui.Alignment.Companion.CenterHorizontally
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -361,400 +358,420 @@ fun SharedTransitionScope.TimerMainPane(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { innerPadding ->
-        LazyColumn(
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = CenterHorizontally,
-            contentPadding = innerPadding,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            item {
-                Column(horizontalAlignment = CenterHorizontally) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .widthIn(max = 350.dp)
-                            .aspectRatio(1f),
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val compactLandscape = maxHeight < 480.dp && maxWidth > maxHeight
+            val availableHeight = (maxHeight - innerPadding.calculateTopPadding() - innerPadding.calculateBottomPadding())
+                .coerceAtLeast(180.dp)
+            val dialSize = if (compactLandscape) {
+                minOf(240.dp, availableHeight - 24.dp, maxWidth * 0.42f).coerceAtLeast(160.dp)
+            } else {
+                350.dp
+            }
+            val controlHeight = if (compactLandscape) 72.dp else 96.dp
+            val playButtonWidth = if (compactLandscape) 104.dp else 128.dp
+            val resetButtonSize = if (compactLandscape) 72.dp else 96.dp
+            val skipButtonWidth = if (compactLandscape) 56.dp else 64.dp
+            val strokeDp = if (compactLandscape) 12.dp else 16.dp
+
+            val dialContent: @Composable () -> Unit = {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .widthIn(max = dialSize)
+                        .aspectRatio(1f),
+                ) {
+                    AnimatedVisibility(
+                        !timerState.infiniteFocus,
+                        enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                                scaleIn(motionScheme.defaultSpatialSpec(), 4f),
+                        exit = fadeOut(motionScheme.defaultEffectsSpec()) +
+                                scaleOut(motionScheme.defaultSpatialSpec(), 4f)
                     ) {
-                        this@Column.AnimatedVisibility(
-                            !timerState.infiniteFocus,
-                            enter = fadeIn(motionScheme.defaultEffectsSpec()) +
-                                    scaleIn(motionScheme.defaultSpatialSpec(), 4f),
-                            exit = fadeOut(motionScheme.defaultEffectsSpec()) +
-                                    scaleOut(motionScheme.defaultSpatialSpec(), 4f)
-                        ) {
-                            if (timerState.timerMode == TimerMode.FOCUS) {
-                                CircularProgressIndicator(
-                                    progress = progress,
-                                    modifier = Modifier
-                                        .sharedBounds(
-                                            sharedContentState = this@TimerMainPane.rememberSharedContentState(
-                                                "focus progress"
-                                            ),
-                                            animatedVisibilityScope = LocalNavAnimatedContentScope.current
-                                        )
-                                        .fillMaxWidth(0.9f)
-                                        .aspectRatio(1f),
-                                    color = color,
-                                    trackColor = colorContainer,
-                                    strokeWidth = 16.dp,
-                                    gapSize = 8.dp
-                                )
-                            } else {
-                                CircularWavyProgressIndicator(
-                                    progress = progress,
-                                    modifier = Modifier
-                                        .sharedBounds(
-                                            sharedContentState = this@TimerMainPane.rememberSharedContentState(
-                                                "break progress"
-                                            ),
-                                            animatedVisibilityScope = LocalNavAnimatedContentScope.current
-                                        )
-                                        .fillMaxWidth(0.9f)
-                                        .aspectRatio(1f),
-                                    color = color,
-                                    trackColor = colorContainer,
-                                    stroke = Stroke(
-                                        width = with(LocalDensity.current) {
-                                            16.dp.toPx()
-                                        },
-                                        cap = StrokeCap.Round,
-                                    ),
-                                    trackStroke = Stroke(
-                                        width = with(LocalDensity.current) {
-                                            16.dp.toPx()
-                                        },
-                                        cap = StrokeCap.Round,
-                                    ),
-                                    wavelength = 60.dp,
-                                    gapSize = 8.dp
-                                )
-                            }
-                        }
-                        var expanded by remember { mutableStateOf(timerState.showBrandTitle) }
-                        Column(
-                            horizontalAlignment = CenterHorizontally,
+                        TimerProgressIndicator(
+                            timerState = timerState,
+                            progress = progress,
+                            color = color,
+                            trackColor = colorContainer,
                             modifier = Modifier
-                                .clip(shapes.largeIncreased)
-                                .combinedClickable(
-                                    hapticFeedbackEnabled = false,
-                                    onClick = { expanded = !expanded },
-                                    onLongClick = {
-                                        if (!timerState.timerRunning) {
-                                            haptic.performLongPress()
-                                            onAction(
-                                                TimerAction.SetInfiniteFocus(
-                                                    !timerState.infiniteFocus
-                                                )
+                                .fillMaxWidth(0.9f)
+                                .aspectRatio(1f),
+                            strokeWidth = strokeDp,
+                            gapSize = 8.dp,
+                            wavelength = 60.dp,
+                        )
+                    }
+                    var expanded by remember { mutableStateOf(timerState.showBrandTitle) }
+                    Column(
+                        horizontalAlignment = CenterHorizontally,
+                        modifier = Modifier
+                            .clip(shapes.largeIncreased)
+                            .combinedClickable(
+                                hapticFeedbackEnabled = false,
+                                onClick = { expanded = !expanded },
+                                onLongClick = {
+                                    if (!timerState.timerRunning) {
+                                        haptic.performLongPress()
+                                        onAction(
+                                            TimerAction.SetInfiniteFocus(
+                                                !timerState.infiniteFocus
                                             )
-                                        } else {
-                                            // Infinite focus cannot be toggled mid-session
-                                            haptic.performReject()
-                                            scope.launch {
-                                                snackbarHostState.currentSnackbarData?.dismiss()
-                                                snackbarHostState.showSnackbar(
-                                                    timerResetSettingsInfo,
-                                                    duration = SnackbarDuration.Short
-                                                )
-                                            }
+                                        )
+                                    } else {
+                                        // Infinite focus cannot be toggled mid-session
+                                        haptic.performReject()
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(
+                                                timerResetSettingsInfo,
+                                                duration = SnackbarDuration.Short
+                                            )
                                         }
                                     }
-                                )
-                        ) {
-                            LaunchedEffect(timerState.showBrandTitle) {
-                                expanded = timerState.showBrandTitle
-                            }
-                            Text(
-                                text = timerState.timeStr,
-                                style = TextStyle(
-                                    fontFamily = typography.bodyLarge.fontFamily,
-                                    fontSize = clockFontSize.sp,
-                                    letterSpacing = (-2.6).sp,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                autoSize = TextAutoSize.StepBased(
-                                    maxFontSize = clockFontSize.sp
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .sharedBounds(
-                                        sharedContentState = this@TimerMainPane.rememberSharedContentState(
-                                            "clock"
-                                        ),
-                                        animatedVisibilityScope = LocalNavAnimatedContentScope.current
-                                    )
+                                }
                             )
-                            AnimatedVisibility(
-                                expanded,
-                                enter = fadeIn(motionScheme.defaultEffectsSpec()) +
-                                        expandVertically(motionScheme.defaultSpatialSpec()),
-                                exit = fadeOut(motionScheme.defaultEffectsSpec()) +
-                                        shrinkVertically(motionScheme.defaultSpatialSpec())
-                            ) {
-                                Text(
-                                    stringResource(
-                                        Res.string.timer_session_count,
-                                        timerState.currentFocusCount,
-                                        timerState.totalFocusCount
+                    ) {
+                        LaunchedEffect(timerState.showBrandTitle) {
+                            expanded = timerState.showBrandTitle
+                        }
+                        val effectiveMaxClockSp = if (compactLandscape) {
+                            (clockFontSize * 0.72f).sp
+                        } else {
+                            clockFontSize.sp
+                        }
+                        Text(
+                            text = timerState.timeStr,
+                            style = TextStyle(
+                                fontFamily = typography.bodyLarge.fontFamily,
+                                fontSize = effectiveMaxClockSp,
+                                letterSpacing = (-2.6).sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(
+                                maxFontSize = effectiveMaxClockSp
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .sharedBounds(
+                                    sharedContentState = this@TimerMainPane.rememberSharedContentState(
+                                        "clock"
                                     ),
-                                    fontFamily = typography.bodyLarge.fontFamily,
-                                    style = typography.titleLarge,
-                                    color = colorScheme.outline
+                                    animatedVisibilityScope = LocalNavAnimatedContentScope.current
                                 )
-                            }
+                        )
+                        AnimatedVisibility(
+                            expanded,
+                            enter = fadeIn(motionScheme.defaultEffectsSpec()) +
+                                    expandVertically(motionScheme.defaultSpatialSpec()),
+                            exit = fadeOut(motionScheme.defaultEffectsSpec()) +
+                                    shrinkVertically(motionScheme.defaultSpatialSpec())
+                        ) {
+                            Text(
+                                stringResource(
+                                    Res.string.timer_session_count,
+                                    timerState.currentFocusCount,
+                                    timerState.totalFocusCount
+                                ),
+                                fontFamily = typography.bodyLarge.fontFamily,
+                                style = typography.titleLarge,
+                                color = colorScheme.outline
+                            )
                         }
                     }
-                    val interactionSources =
-                        remember { List(3) { MutableInteractionSource() } }
-                    ButtonGroup(
-                        overflowIndicator = { state ->
-                            ButtonGroupDefaults.OverflowIndicator(
-                                state,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                                modifier = Modifier.size(64.dp, 96.dp)
-                            )
+                }
+            }
+
+            val controlsContent: @Composable () -> Unit = {
+                val interactionSources =
+                    remember { List(3) { MutableInteractionSource() } }
+                ButtonGroup(
+                    overflowIndicator = { state ->
+                        ButtonGroupDefaults.OverflowIndicator(
+                            state,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                            modifier = Modifier.size(skipButtonWidth, controlHeight)
+                        )
+                    },
+                    modifier = Modifier.padding(if (compactLandscape) 8.dp else 16.dp)
+                ) {
+                    customItem(
+                        {
+                            FilledIconToggleButton(
+                                onCheckedChange = { checked ->
+                                    onAction(TimerAction.ToggleTimer)
+
+                                    haptic.performToggle(checked)
+
+                                    if (androidSdkVersionAtLeast(33) && checked) {
+                                        requestNotificationPermissionCallback()
+                                    }
+                                },
+                                checked = timerState.timerRunning,
+                                colors = IconButtonDefaults.filledIconToggleButtonColors(
+                                    checkedContainerColor = color,
+                                    checkedContentColor = onColor
+                                ),
+                                shapes = IconButtonDefaults.toggleableShapes(
+                                    checkedShape = shapes.extraLarge
+                                ),
+                                interactionSource = interactionSources[0],
+                                modifier = Modifier
+                                    .size(width = playButtonWidth, height = controlHeight)
+                                    .animateWidth(interactionSources[0])
+                            ) {
+                                if (timerState.timerRunning) {
+                                    Icon(
+                                        painterResource(Res.drawable.pause_large),
+                                        contentDescription = stringResource(Res.string.pause),
+                                        modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        painterResource(Res.drawable.play_large),
+                                        contentDescription = stringResource(Res.string.play),
+                                        modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
+                                    )
+                                }
+                            }
                         },
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        customItem(
-                            {
-                                FilledIconToggleButton(
-                                    onCheckedChange = { checked ->
-                                        onAction(TimerAction.ToggleTimer)
-
-                                        haptic.performToggle(checked)
-
-                                        if (androidSdkVersionAtLeast(33) && checked) {
-                                            requestNotificationPermissionCallback()
-                                        }
-                                    },
-                                    checked = timerState.timerRunning,
-                                    colors = IconButtonDefaults.filledIconToggleButtonColors(
-                                        checkedContainerColor = color,
-                                        checkedContentColor = onColor
-                                    ),
-                                    shapes = IconButtonDefaults.toggleableShapes(
-                                        checkedShape = shapes.extraLarge
-                                    ),
-                                    interactionSource = interactionSources[0],
-                                    modifier = Modifier
-                                        .size(width = 128.dp, height = 96.dp)
-                                        .animateWidth(interactionSources[0])
-                                ) {
+                        { state ->
+                            DropdownMenuItem(
+                                leadingIcon = {
                                     if (timerState.timerRunning) {
                                         Icon(
-                                            painterResource(Res.drawable.pause_large),
-                                            contentDescription = stringResource(Res.string.pause),
-                                            modifier = Modifier.size(32.dp)
+                                            painterResource(Res.drawable.pause),
+                                            contentDescription = stringResource(Res.string.pause)
                                         )
                                     } else {
                                         Icon(
-                                            painterResource(Res.drawable.play_large),
-                                            contentDescription = stringResource(Res.string.play),
-                                            modifier = Modifier.size(32.dp)
+                                            painterResource(Res.drawable.play),
+                                            contentDescription = stringResource(Res.string.play)
                                         )
                                     }
-                                }
-                            },
-                            { state ->
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        if (timerState.timerRunning) {
-                                            Icon(
-                                                painterResource(Res.drawable.pause),
-                                                contentDescription = stringResource(Res.string.pause)
-                                            )
-                                        } else {
-                                            Icon(
-                                                painterResource(Res.drawable.play),
-                                                contentDescription = stringResource(Res.string.play)
-                                            )
-                                        }
-                                    },
-                                    text = {
-                                        Text(
-                                            if (timerState.timerRunning) stringResource(
-                                                Res.string.pause
-                                            ) else stringResource(
-                                                Res.string.play
-                                            )
+                                },
+                                text = {
+                                    Text(
+                                        if (timerState.timerRunning) stringResource(
+                                            Res.string.pause
+                                        ) else stringResource(
+                                            Res.string.play
                                         )
-                                    },
-                                    onClick = {
-                                        onAction(TimerAction.ToggleTimer)
-                                        state.dismiss()
-                                    }
-                                )
-                            }
-                        )
-
-                        customItem(
-                            {
-                                val timerResetMessage =
-                                    stringResource(Res.string.timer_reset_message)
-                                val undo = stringResource(Res.string.undo)
-
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        onAction(TimerAction.ResetTimer)
-                                        haptic.performVirtualKey()
-
-                                        scope.launch {
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            val result = snackbarHostState.showSnackbar(
-                                                timerResetMessage,
-                                                actionLabel = undo,
-                                                withDismissAction = true,
-                                                duration = SnackbarDuration.Long
-                                            )
-                                            if (result == SnackbarResult.ActionPerformed) {
-                                                onAction(TimerAction.UndoReset)
-                                            }
-                                        }
-                                    },
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = colorContainer,
-                                        contentColor = onColorContainer
-                                    ),
-                                    shapes = IconButtonDefaults.shapes(),
-                                    interactionSource = interactionSources[1],
-                                    modifier = Modifier
-                                        .size(96.dp)
-                                        .animateWidth(interactionSources[1])
-                                ) {
-                                    Icon(
-                                        painterResource(Res.drawable.restart_large),
-                                        contentDescription = stringResource(Res.string.restart),
-                                        modifier = Modifier.size(32.dp)
                                     )
+                                },
+                                onClick = {
+                                    onAction(TimerAction.ToggleTimer)
+                                    state.dismiss()
                                 }
-                            },
-                            { state ->
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            painterResource(Res.drawable.restart),
-                                            stringResource(Res.string.restart)
-                                        )
-                                    },
-                                    text = { Text(stringResource(Res.string.restart)) },
-                                    onClick = {
-                                        onAction(TimerAction.ResetTimer)
-                                        state.dismiss()
-                                    }
-                                )
-                            }
-                        )
+                            )
+                        }
+                    )
 
-                        customItem(
-                            {
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        onAction(TimerAction.SkipTimer(fromButton = true))
-                                        haptic.performVirtualKey()
-                                    },
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = colorContainer,
-                                        contentColor = onColorContainer
-                                    ),
-                                    shapes = IconButtonDefaults.shapes(),
-                                    interactionSource = interactionSources[2],
-                                    modifier = Modifier
-                                        .size(64.dp, 96.dp)
-                                        .animateWidth(interactionSources[2])
-                                ) {
-                                    Icon(
-                                        painterResource(Res.drawable.skip_next_large),
-                                        contentDescription = stringResource(Res.string.skip_to_next),
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                }
-                            },
-                            { state ->
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            painterResource(Res.drawable.skip_next),
-                                            stringResource(Res.string.skip_to_next)
+                    customItem(
+                        {
+                            val timerResetMessage =
+                                stringResource(Res.string.timer_reset_message)
+                            val undo = stringResource(Res.string.undo)
+
+                            FilledTonalIconButton(
+                                onClick = {
+                                    onAction(TimerAction.ResetTimer)
+                                    haptic.performVirtualKey()
+
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            timerResetMessage,
+                                            actionLabel = undo,
+                                            withDismissAction = true,
+                                            duration = SnackbarDuration.Long
                                         )
-                                    },
-                                    text = { Text(stringResource(Res.string.skip_to_next)) },
-                                    onClick = {
-                                        onAction(TimerAction.SkipTimer(fromButton = true))
-                                        state.dismiss()
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            onAction(TimerAction.UndoReset)
+                                        }
                                     }
+                                },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = colorContainer,
+                                    contentColor = onColorContainer
+                                ),
+                                shapes = IconButtonDefaults.shapes(),
+                                interactionSource = interactionSources[1],
+                                modifier = Modifier
+                                    .size(resetButtonSize)
+                                    .animateWidth(interactionSources[1])
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.restart_large),
+                                    contentDescription = stringResource(Res.string.restart),
+                                    modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
                                 )
                             }
+                        },
+                        { state ->
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        painterResource(Res.drawable.restart),
+                                        stringResource(Res.string.restart)
+                                    )
+                                },
+                                text = { Text(stringResource(Res.string.restart)) },
+                                onClick = {
+                                    onAction(TimerAction.ResetTimer)
+                                    state.dismiss()
+                                }
+                            )
+                        }
+                    )
+
+                    customItem(
+                        {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    onAction(TimerAction.SkipTimer(fromButton = true))
+                                    haptic.performVirtualKey()
+                                },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = colorContainer,
+                                    contentColor = onColorContainer
+                                ),
+                                shapes = IconButtonDefaults.shapes(),
+                                interactionSource = interactionSources[2],
+                                modifier = Modifier
+                                    .size(skipButtonWidth, controlHeight)
+                                    .animateWidth(interactionSources[2])
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.skip_next_large),
+                                    contentDescription = stringResource(Res.string.skip_to_next),
+                                    modifier = Modifier.size(if (compactLandscape) 26.dp else 32.dp)
+                                )
+                            }
+                        },
+                        { state ->
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        painterResource(Res.drawable.skip_next),
+                                        stringResource(Res.string.skip_to_next)
+                                    )
+                                },
+                                text = { Text(stringResource(Res.string.skip_to_next)) },
+                                onClick = {
+                                    onAction(TimerAction.SkipTimer(fromButton = true))
+                                    state.dismiss()
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+
+            val upNextContent: @Composable () -> Unit = {
+                Column(horizontalAlignment = CenterHorizontally) {
+                    Text(
+                        stringResource(Res.string.up_next),
+                        style = typography.titleSmall
+                    )
+                    AnimatedContent(
+                        timerState.nextTimeStr,
+                        transitionSpec = {
+                            slideInVertically(
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                initialOffsetY = { (-it * 1.25).toInt() }
+                            ).togetherWith(
+                                slideOutVertically(
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    targetOffsetY = { (it * 1.25).toInt() }
+                                )
+                            )
+                        }
+                    ) {
+                        Text(
+                            it,
+                            style = TextStyle(
+                                fontFamily = typography.bodyLarge.fontFamily,
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp,
+                                color = if (timerState.nextTimerMode == TimerMode.FOCUS) colorScheme.primary else colorScheme.tertiary,
+                                textAlign = TextAlign.Center
+                            ),
+                            modifier = Modifier.width(200.dp)
+                        )
+                    }
+                    AnimatedContent(
+                        timerState.nextTimerMode,
+                        transitionSpec = {
+                            slideInVertically(
+                                animationSpec = motionScheme.defaultSpatialSpec(),
+                                initialOffsetY = { (-it * 1.25).toInt() }
+                            ).togetherWith(
+                                slideOutVertically(
+                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                    targetOffsetY = { (it * 1.25).toInt() }
+                                )
+                            )
+                        }
+                    ) {
+                        Text(
+                            when (it) {
+                                TimerMode.FOCUS -> stringResource(Res.string.focus)
+                                TimerMode.SHORT_BREAK -> stringResource(Res.string.short_break)
+                                else -> stringResource(Res.string.long_break)
+                            },
+                            style = typography.titleMediumEmphasized,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.width(200.dp)
                         )
                     }
                 }
             }
 
-            item { Spacer(Modifier.height(32.dp)) }
-
-            if (!widthExpanded)
-                item {
-                    Column(horizontalAlignment = CenterHorizontally) {
-                        Text(
-                            stringResource(Res.string.up_next),
-                            style = typography.titleSmall
-                        )
-                        AnimatedContent(
-                            timerState.nextTimeStr,
-                            transitionSpec = {
-                                slideInVertically(
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
-                                    initialOffsetY = { (-it * 1.25).toInt() }
-                                ).togetherWith(
-                                    slideOutVertically(
-                                        animationSpec = motionScheme.defaultSpatialSpec(),
-                                        targetOffsetY = { (it * 1.25).toInt() }
-                                    )
-                                )
-                            }
-                        ) {
-                            Text(
-                                it,
-                                style = TextStyle(
-                                    fontFamily = typography.bodyLarge.fontFamily,
-                                    fontSize = 22.sp,
-                                    lineHeight = 28.sp,
-                                    color = if (timerState.nextTimerMode == TimerMode.FOCUS) colorScheme.primary else colorScheme.tertiary,
-                                    textAlign = TextAlign.Center
-                                ),
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-                        AnimatedContent(
-                            timerState.nextTimerMode,
-                            transitionSpec = {
-                                slideInVertically(
-                                    animationSpec = motionScheme.defaultSpatialSpec(),
-                                    initialOffsetY = { (-it * 1.25).toInt() }
-                                ).togetherWith(
-                                    slideOutVertically(
-                                        animationSpec = motionScheme.defaultSpatialSpec(),
-                                        targetOffsetY = { (it * 1.25).toInt() }
-                                    )
-                                )
-                            }
-                        ) {
-                            Text(
-                                when (it) {
-                                    TimerMode.FOCUS -> stringResource(Res.string.focus)
-                                    TimerMode.SHORT_BREAK -> stringResource(Res.string.short_break)
-                                    else -> stringResource(Res.string.long_break)
-                                },
-                                style = typography.titleMediumEmphasized,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.width(200.dp)
-                            )
+            if (compactLandscape) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 16.dp)
+                ) {
+                    dialContent()
+                    Column(
+                        horizontalAlignment = CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        controlsContent()
+                        if (!widthExpanded) {
+                            upNextContent()
                         }
                     }
                 }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = CenterHorizontally,
+                    contentPadding = innerPadding,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    item {
+                        Column(horizontalAlignment = CenterHorizontally) {
+                            dialContent()
+                            controlsContent()
+                        }
+                    }
 
-            item { Spacer(Modifier.height(16.dp)) }
+                    item { Spacer(Modifier.height(32.dp)) }
+
+                    if (!widthExpanded)
+                        item {
+                            upNextContent()
+                        }
+
+                    item { Spacer(Modifier.height(16.dp)) }
+                }
+            }
         }
     }
 }

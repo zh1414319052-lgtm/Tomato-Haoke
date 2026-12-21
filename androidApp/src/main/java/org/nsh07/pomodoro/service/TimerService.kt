@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -21,7 +22,9 @@ import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.Service
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
@@ -44,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.inject
 import org.koin.core.component.KoinComponent
 import org.nsh07.pomodoro.R
@@ -51,6 +55,8 @@ import org.nsh07.pomodoro.data.StateRepository
 import org.nsh07.pomodoro.di.ActivityCallbacks
 import org.nsh07.pomodoro.qsTile.TomatoQSTileService
 import org.nsh07.pomodoro.ui.timerScreen.viewModel.TimerMode
+import org.nsh07.pomodoro.utils.AppLanguageManager
+import org.nsh07.pomodoro.utils.getDefaultAlarmTone
 import org.nsh07.pomodoro.utils.millisecondsToStr
 import org.nsh07.pomodoro.widget.TimerAppWidget
 import kotlin.text.Typography.middleDot
@@ -74,8 +80,9 @@ class TimerService : Service(), KoinComponent {
     private val timerScope = CoroutineScope(Dispatchers.IO + job)
     private val skipScope = CoroutineScope(Dispatchers.IO + job)
 
-    private var autoAlarmStopScope: Job? = null
+    private var autoAlarmStopJob: Job? = null
 
+    private val alarmLock = Any()
     private var alarm: MediaPlayer? = null
     private val vibrator by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -92,25 +99,40 @@ class TimerService : Service(), KoinComponent {
 
     private var foreground = false
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageManager.wrapContext(newBase))
+    }
+
     override fun onBind(intent: Intent?): IBinder? {
         return null
     }
 
     override fun onCreate() {
         super.onCreate()
+        AppLanguageManager.applyToResources(this)
         updateProgressSegments()
         isRunning = true
-        alarm = initializeMediaPlayer()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguageManager.applyToResources(this)
     }
 
     override fun onDestroy() {
         isRunning = false
         updateQSTile()
+        autoAlarmStopJob?.cancel()
+        autoAlarmStopJob = null
         job.cancel()
-        runBlocking(Dispatchers.IO) { timerManager.saveTimeToDb() }
+        runBlocking(Dispatchers.IO) {
+            withTimeoutOrNull(1500L) {
+                timerManager.saveTimeToDb()
+            }
+        }
         setDoNotDisturb(false)
         notificationManager.cancel(1)
-        alarm?.release()
+        releaseAlarmPlayer()
         super.onDestroy()
     }
 
@@ -189,9 +211,10 @@ class TimerService : Service(), KoinComponent {
     private fun resumeRestoredTimer(): Boolean {
         if (!_timerState.value.timerRunning) return false
 
+        val localized = AppLanguageManager.localizedContext(this)
         startForegroundService()
         updateProgressSegments()
-        notificationBuilder.clearActions().addTimerActions(this, getString(R.string.stop))
+        notificationBuilder.clearActions().addTimerActions(localized, localized.getString(R.string.stop))
         timerManager.startLoopIfRunning(
             scope = timerScope,
             onTick = ::onTimerTick,
@@ -219,18 +242,19 @@ class TimerService : Service(), KoinComponent {
     }
 
     private fun toggleTimer() {
+        val localized = AppLanguageManager.localizedContext(this)
         updateProgressSegments()
         timerManager.toggleTimer(
             scope = timerScope,
             onPause = { remainingTime ->
                 notificationBuilder.clearActions().addTimerActions(
-                    this, getString(R.string.start)
+                    localized, localized.getString(R.string.start)
                 )
                 showTimerNotification(remainingTime.toInt(), paused = true)
             },
             onStart = {
                 notificationBuilder.clearActions().addTimerActions(
-                    this, getString(R.string.stop)
+                    localized, localized.getString(R.string.stop)
                 )
             },
             onTick = ::onTimerTick,
@@ -248,11 +272,12 @@ class TimerService : Service(), KoinComponent {
     fun showTimerNotification(
         remainingTime: Int, paused: Boolean = false, complete: Boolean = false
     ) {
+        val localized = AppLanguageManager.localizedContext(this)
         val settingsState = _settingsState.value
         val currentTopic = stateRepository.currentTopic.value
         val timerState = _timerState.value
 
-        if (complete) notificationBuilder.clearActions().addStopAlarmAction(this)
+        if (complete) notificationBuilder.clearActions().addStopAlarmAction(localized)
 
         val totalTime = when (timerState.timerMode) {
             TimerMode.FOCUS -> currentTopic.focusTime.toInt()
@@ -261,15 +286,15 @@ class TimerService : Service(), KoinComponent {
         }
 
         val currentTimer = when (timerState.timerMode) {
-            TimerMode.FOCUS -> getString(R.string.focus)
-            TimerMode.SHORT_BREAK -> getString(R.string.short_break)
-            else -> getString(R.string.long_break)
+            TimerMode.FOCUS -> localized.getString(R.string.focus)
+            TimerMode.SHORT_BREAK -> localized.getString(R.string.short_break)
+            else -> localized.getString(R.string.long_break)
         }
 
         val nextTimer = when (timerState.nextTimerMode) {
-            TimerMode.FOCUS -> getString(R.string.focus)
-            TimerMode.SHORT_BREAK -> getString(R.string.short_break)
-            else -> getString(R.string.long_break)
+            TimerMode.FOCUS -> localized.getString(R.string.focus)
+            TimerMode.SHORT_BREAK -> localized.getString(R.string.short_break)
+            else -> localized.getString(R.string.long_break)
         }
 
         val remainingTimeString = if ((remainingTime.toFloat() / 60000f) < 1.0f) "< 1"
@@ -282,14 +307,14 @@ class TimerService : Service(), KoinComponent {
                     if (!complete) {
                         "$currentTimer  $middleDot  ${
                             if (timerState.timerMode == TimerMode.FOCUS && timerState.infiniteFocus)
-                                getString(R.string.infinite)
+                                localized.getString(R.string.infinite)
                             else
-                                getString(R.string.min_remaining_notification, remainingTimeString)
-                        }" + if (paused) "  $middleDot  ${getString(R.string.paused)}" else ""
-                    } else "$currentTimer $middleDot ${getString(R.string.completed)}"
+                                localized.getString(R.string.min_remaining_notification, remainingTimeString)
+                        }" + if (paused) "  $middleDot  ${localized.getString(R.string.paused)}" else ""
+                    } else "$currentTimer $middleDot ${localized.getString(R.string.completed)}"
                 )
                 .setContentText(
-                    getString(
+                    localized.getString(
                         R.string.up_next_notification,
                         nextTimer,
                         _timerState.value.nextTimeStr
@@ -374,11 +399,16 @@ class TimerService : Service(), KoinComponent {
 
     fun startAlarm() {
         val settingsState = _settingsState.value
-        if (settingsState.alarmEnabled) alarm?.start()
+        if (settingsState.alarmEnabled) {
+            // Prepare a fresh MediaPlayer at ring time so updated sound URIs, headphone-mode
+            // changes, and long timers surviving Doze always play reliably.
+            playAlarmSound(settingsState.alarmSoundUri, settingsState.mediaVolumeForAlarm)
+        }
 
         activityCallbacks.activityTurnScreenOn(true)
 
-        autoAlarmStopScope = CoroutineScope(Dispatchers.IO).launch {
+        autoAlarmStopJob?.cancel()
+        autoAlarmStopJob = timerScope.launch {
             delay((1 * 60 * 1000).milliseconds)
             stopAlarm(fromAutoStop = true)
         }
@@ -412,21 +442,18 @@ class TimerService : Service(), KoinComponent {
      * intentionally by the user
      */
     fun stopAlarm(fromAutoStop: Boolean = false) {
+        val localized = AppLanguageManager.localizedContext(this)
         updateProgressSegments() // Make sure notification style is initialized
 
         val settingsState = _settingsState.value
         val currentTopic = stateRepository.currentTopic.value
-        autoAlarmStopScope?.cancel()
+        autoAlarmStopJob?.cancel()
+        autoAlarmStopJob = null
 
-        if (settingsState.alarmEnabled) {
-            alarm?.let {
-                if (it.isPlaying) it.pause()
-                it.seekTo(0)
-            }
-        }
+        releaseAlarmPlayer()
 
         if (settingsState.vibrateEnabled) {
-            vibrator.cancel()
+            runCatching { vibrator.cancel() }
         }
 
         activityCallbacks.activityTurnScreenOn(false)
@@ -435,8 +462,8 @@ class TimerService : Service(), KoinComponent {
             currentState.copy(alarmRinging = false)
         }
         notificationBuilder.clearActions().addTimerActions(
-            this,
-            getString(R.string.start_next)
+            localized,
+            localized.getString(R.string.start_next)
         )
         showTimerNotification(
             when (_timerState.value.timerMode) {
@@ -450,41 +477,94 @@ class TimerService : Service(), KoinComponent {
         if (currentTopic.autostartNextSession && !fromAutoStop)  // auto start next session
             skipScope.launch { toggleTimer() }
 
-        CoroutineScope(Dispatchers.IO).launch {
+        timerScope.launch {
             updateWidget()
         }
     }
 
-    private fun initializeMediaPlayer(): MediaPlayer? {
-        val settingsState = _settingsState.value
+    private fun playAlarmSound(configuredUri: String?, mediaVolumeForAlarm: Boolean) {
+        synchronized(alarmLock) {
+            releaseAlarmPlayerLocked()
+
+            // Respect explicit "Silent" selection (empty string or legacy literal "null")
+            if (configuredUri != null && (configuredUri.isBlank() || configuredUri == "null")) {
+                return
+            }
+
+            val candidates = buildList {
+                if (!configuredUri.isNullOrBlank()) add(configuredUri)
+                val fallback = getDefaultAlarmTone()
+                if (!fallback.isNullOrBlank() && fallback != configuredUri) add(fallback)
+            }
+
+            for (uriStr in candidates) {
+                val player = prepareMediaPlayer(uriStr, mediaVolumeForAlarm) ?: continue
+                try {
+                    player.start()
+                    alarm = player
+                    return
+                } catch (e: Exception) {
+                    Log.e("TimerService", "Error starting alarm player for $uriStr", e)
+                    runCatching { player.release() }
+                }
+            }
+        }
+    }
+
+    private fun prepareMediaPlayer(uriStr: String, mediaVolumeForAlarm: Boolean): MediaPlayer? {
+        var player: MediaPlayer? = null
         return try {
-            MediaPlayer().apply {
+            player = MediaPlayer().apply {
                 setOnErrorListener { mp, what, extra ->
-                    mp.reset()
                     Log.e("TimerService", "MediaPlayer error: $what, $extra")
+                    runCatching { mp.reset() }
                     true
                 }
-
                 isLooping = true
                 setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .setUsage(
-                            if (settingsState.mediaVolumeForAlarm) AudioAttributes.USAGE_MEDIA
+                            if (mediaVolumeForAlarm) AudioAttributes.USAGE_MEDIA
                             else AudioAttributes.USAGE_ALARM
                         )
                         .build()
                 )
-
-                settingsState.alarmSoundUri?.let {
-                    setDataSource(applicationContext, it.toUri())
-                    prepare()
-                }
+                setDataSource(applicationContext, uriStr.toUri())
+                prepare()
             }
+            player
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("TimerService", "Error preparing alarm sound: $uriStr", e)
+            runCatching { player?.release() }
             null
         }
+    }
+
+    private fun releaseAlarmPlayer() {
+        synchronized(alarmLock) {
+            releaseAlarmPlayerLocked()
+        }
+    }
+
+    private fun releaseAlarmPlayerLocked() {
+        alarm?.let { player ->
+            try {
+                if (player.isPlaying) {
+                    player.stop()
+                }
+            } catch (e: IllegalStateException) {
+                Log.w("TimerService", "Alarm player already stopped/invalid during stop", e)
+            } catch (e: Exception) {
+                Log.e("TimerService", "Error stopping alarm player", e)
+            }
+            try {
+                player.release()
+            } catch (e: Exception) {
+                Log.e("TimerService", "Error releasing alarm player", e)
+            }
+        }
+        alarm = null
     }
 
     private fun setDoNotDisturb(doNotDisturb: Boolean) {
@@ -496,8 +576,14 @@ class TimerService : Service(), KoinComponent {
     }
 
     private fun updateAlarmTone() {
-        alarm?.release()
-        alarm = initializeMediaPlayer()
+        if (_timerState.value.alarmRinging && _settingsState.value.alarmEnabled) {
+            playAlarmSound(
+                _settingsState.value.alarmSoundUri,
+                _settingsState.value.mediaVolumeForAlarm
+            )
+        } else {
+            releaseAlarmPlayer()
+        }
     }
 
     private fun startForegroundService() {

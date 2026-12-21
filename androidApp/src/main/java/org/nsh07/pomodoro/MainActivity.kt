@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2025 Nishant Mishra
+ * Copyright (c) 2025-2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -17,6 +18,7 @@
 
 package org.nsh07.pomodoro
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -39,6 +41,8 @@ import org.nsh07.pomodoro.service.TimerService
 import org.nsh07.pomodoro.ui.AppScreen
 import org.nsh07.pomodoro.ui.settingsScreen.viewModel.SettingsViewModel
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
+import org.nsh07.pomodoro.utils.AppLanguageManager
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -47,8 +51,14 @@ class MainActivity : ComponentActivity() {
     private val activityCallbacks: ActivityCallbacks by inject()
 
     private val timerManager: TimerManager by inject()
+    private var appliedLocale: Locale? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageManager.wrapContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedLocale = AppLanguageManager.applyToResources(this)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -70,7 +80,6 @@ class MainActivity : ComponentActivity() {
 
             val seed = settingsState.colorScheme
 
-
             TomatoTheme(
                 darkTheme = darkTheme,
                 seedColor = seed,
@@ -81,25 +90,19 @@ class MainActivity : ComponentActivity() {
                     stateRepository.colorScheme = colorScheme
                 }
 
-                AppScreen(
-                    isAODEnabled = settingsState.aodEnabled,
-                    setTimerFrequency = {
-                        stateRepository.screenTimerFrequency = it
-                    }
-                )
+                AppScreen(isAODEnabled = settingsState.aodEnabled)
             }
         }
     }
 
-
-    override fun onStop() {
-        super.onStop()
-        stateRepository.foreground = false
-    }
-
     override fun onStart() {
         super.onStart()
-        stateRepository.foreground = true
+        val expectedLocale = AppLanguageManager.resolveEffectiveLocale(this)
+        if (appliedLocale != null && appliedLocale != expectedLocale) {
+            recreate()
+            return
+        }
+        AppLanguageManager.applyDefaultLocale(expectedLocale)
         resumeStoredTimer()
     }
 

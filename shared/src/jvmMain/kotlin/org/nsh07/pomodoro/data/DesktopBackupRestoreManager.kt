@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -27,7 +28,6 @@ import kotlinx.coroutines.withContext
 import org.nsh07.pomodoro.BuildKonfig
 import java.io.File
 import kotlin.system.exitProcess
-import kotlin.time.Clock
 
 class DesktopBackupRestoreManager(
     private val database: AppDatabase,
@@ -40,25 +40,30 @@ class DesktopBackupRestoreManager(
             val dbName = BuildKonfig.DATABASE_NAME
             val dbFile = File(FileKit.databasesDir.path, dbName)
 
-            val outputFile = File(directory.path, "tomato-backup-${Clock.System.now()}.db")
+            val outputFile = File(directory.path, BackupFileUtils.buildSafeBackupFilename())
             dbFile.copyTo(outputFile, overwrite = true)
         }
     }
 
     override suspend fun performRestore(file: PlatformFile?) {
-        if (file == null) return
+        if (file == null) throw InvalidBackupFileException("No backup file selected")
         withContext(Dispatchers.IO) {
-            database.close()
+            val inputFile = File(file.path)
+            if (!BackupFileUtils.isValidSqliteDatabaseFile(inputFile)) {
+                throw InvalidBackupFileException("Selected file is not a valid SQLite backup database")
+            }
 
             val dbName = BuildKonfig.DATABASE_NAME
             val dbFile = File(FileKit.databasesDir.path, dbName)
 
-            if (!dbFile.parentFile!!.exists()) dbFile.parentFile!!.mkdirs()
+            val parentDir = dbFile.parentFile
+            if (parentDir != null && !parentDir.exists()) parentDir.mkdirs()
+
+            database.close()
 
             File("${dbFile.path}-wal").delete()
             File("${dbFile.path}-shm").delete()
 
-            val inputFile = File(file.path)
             inputFile.copyTo(dbFile, overwrite = true)
         }
     }

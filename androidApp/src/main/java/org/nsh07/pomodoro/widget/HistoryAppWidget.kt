@@ -68,6 +68,7 @@ import org.nsh07.pomodoro.R
 import org.nsh07.pomodoro.data.Stat
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.ui.theme.lightScheme
+import org.nsh07.pomodoro.utils.AppLanguageManager
 import org.nsh07.pomodoro.utils.millisecondsToHoursMinutes
 import org.nsh07.pomodoro.widget.TomatoWidgetSize.Width4
 import org.nsh07.pomodoro.widget.components.GlanceText
@@ -85,10 +86,12 @@ class HistoryAppWidget : GlanceAppWidget(), KoinComponent {
 
         provideContent {
             val size = LocalSize.current
-            val history = history.takeLast(((size.width.value - 32) / 24).toInt())
+            val barSlots = ((size.width.value - 32f) / 24f).toInt().coerceAtLeast(1)
+            val visibleHistory = history.takeLast(barSlots)
+            val maxFocus = visibleHistory.maxOfOrNull { it.totalFocusTime() } ?: 0L
             key(size) {
                 GlanceTheme {
-                    Content(history, history.maxBy { it.totalFocusTime() }.totalFocusTime())
+                    Content(visibleHistory, maxFocus)
                 }
             }
         }
@@ -96,7 +99,8 @@ class HistoryAppWidget : GlanceAppWidget(), KoinComponent {
 
     @Composable
     private fun Content(history: List<Stat>, maxFocus: Long) {
-        val context = LocalContext.current
+        val rawContext = LocalContext.current
+        val context = AppLanguageManager.localizedContext(rawContext)
         val size = LocalSize.current
         val scope = rememberCoroutineScope()
         val roundedCornersSupported = Build.VERSION.SDK_INT >= 31
@@ -173,12 +177,15 @@ class HistoryAppWidget : GlanceAppWidget(), KoinComponent {
                             it.fastForEachIndexed { index, it ->
                                 val flatIndex = baseIndex * 10 + index
                                 Box(GlanceModifier.padding(end = if (flatIndex != history.lastIndex) 4.dp else 0.dp)) {
+                                    val barHeightDp = if (maxFocus > 0L) {
+                                        (84f * (it.totalFocusTime().toFloat() / maxFocus)).coerceIn(0f, 84f)
+                                    } else {
+                                        0f
+                                    }
                                     Spacer(
                                         GlanceModifier
                                             .width(20.dp)
-                                            .height(
-                                                (84 * (it.totalFocusTime().toFloat() / maxFocus)).dp
-                                            )
+                                            .height(barHeightDp.dp)
                                             .then(
                                                 if (roundedCornersSupported)
                                                     GlanceModifier

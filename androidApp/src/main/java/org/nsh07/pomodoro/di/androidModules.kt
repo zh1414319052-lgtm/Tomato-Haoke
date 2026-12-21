@@ -49,6 +49,7 @@ import org.nsh07.pomodoro.service.TimerHelper
 import org.nsh07.pomodoro.service.TimerManager
 import org.nsh07.pomodoro.service.TimerStateStore
 import org.nsh07.pomodoro.service.addTimerActions
+import org.nsh07.pomodoro.utils.AppLanguageManager
 
 val servicesModule = module {
     single<CoroutineDispatcher> { Dispatchers.IO }
@@ -85,6 +86,7 @@ private fun createNotificationManager(context: Context): NotificationManager {
 }
 
 private fun createNotificationCompatBuilder(context: Context): NotificationCompat.Builder {
+    val localized = AppLanguageManager.localizedContext(context)
     return NotificationCompat.Builder(context, "timer")
         .setSmallIcon(R.drawable.tomato_logo_notification)
         .setColor(Color.Red.toArgb())
@@ -96,7 +98,7 @@ private fun createNotificationCompatBuilder(context: Context): NotificationCompa
                 PendingIntent.FLAG_IMMUTABLE
             )
         )
-        .addTimerActions(context, context.getString(R.string.start))
+        .addTimerActions(localized, localized.getString(R.string.start))
         .setShowWhen(true)
         .setSilent(true)
         .setOngoing(true)

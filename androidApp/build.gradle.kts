@@ -51,7 +51,16 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         androidResources {
-            generateLocaleConfig = true
+            localeFilters += listOf(
+                "en",
+                "zh",
+                "zh-rCN",
+                "zh-rSG",
+                "zh-rHK",
+                "zh-rTW",
+                "b+zh+Hans",
+                "b+zh+Hant"
+            )
         }
     }
 

@@ -1,5 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
 <!--
   ~ Copyright (c) 2025-2026 Nishant Mishra
+  ~ Copyright (c) 2026 Haoke Tools Community Contributors
   ~
   ~ This file is part of Tomato - a minimalist pomodoro timer for Android.
   ~
@@ -20,6 +22,7 @@
     <string name="alarm">Alarm</string>
     <string name="alarm_desc">Ring alarm when a timer completes</string>
     <string name="alarm_sound">Alarm sound</string>
+    <string name="alarm_sound_silent">Silent</string>
     <string name="always_on_display">Always On Display</string>
     <string name="always_on_display_desc">Tap anywhere when viewing the timer to switch to AOD mode</string>
     <string name="app_name">Tomato</string>
@@ -41,6 +44,7 @@
     <string name="completed">Completed</string>
     <string name="dark">Dark</string>
     <string name="default_name">Default</string>
+    <string name="developer">Developer</string>
     <string name="dnd">Do Not Disturb</string>
     <string name="dnd_desc">Turn on DND when running a Focus timer</string>
     <string name="dnd_permission_message">Enable permission for &quot;%1$s&quot;</string>
@@ -50,6 +54,7 @@
     <string name="dynamic_color">Dynamic color</string>
     <string name="dynamic_color_desc">Adapt theme colors from your wallpaper</string>
     <string name="exit">Exit</string>
+    <string name="external_link_open_failed">Unable to open link on this device</string>
     <string name="focus">Focus</string>
     <string name="focus_break_ratio">Focus-break ratio</string>
     <string name="focus_breakdown">Focus breakdown</string>
@@ -63,12 +68,17 @@
     <string name="focus_per_day_avg">focus per day (avg)</string>
     <string name="gap">Gap</string>
     <string name="get_plus">Get Tomato+</string>
+    <string name="haoke_community_edition_notice">Community-enhanced build based on open-source Tomato by Nishant Mishra</string>
+    <string name="haoke_tools">Haoke Tools</string>
+    <string name="haoke_tools_desc">Visit haoke.org for updates and more tools</string>
     <string name="help_with_translation">Help translate Tomato</string>
     <string name="help_with_translation_desc">Translate Tomato into your language</string>
     <string name="history_widget_desc">See a chart of the focus durations of the past few days. The number of days displayed depends on the size of the widget.</string>
     <string name="hours_and_minutes_format">%1$dh %2$dm</string>
     <string name="hours_format">%1$dh</string>
     <string name="language">Language</string>
+    <string name="language_english">English</string>
+    <string name="language_simplified_chinese">简体中文</string>
     <string name="last_month">This month</string>
     <string name="last_week">This week</string>
     <string name="last_year">This year</string>
@@ -97,6 +107,8 @@
     <string name="reset_data_dialog_text">All saved stats will be deleted permanently. This cannot be undone.</string>
     <string name="reset_data_dialog_title">Reset all stats?</string>
     <string name="restart">Restart</string>
+    <string name="retry">Retry</string>
+    <string name="ringtone_picker_unavailable">No system sound picker is available on this device</string>
     <string name="secure_aod">Secure AOD</string>
     <string name="secure_aod_desc">Automatically lock your device after a timeout, while keeping the AOD visible</string>
     <string name="selected" tools:override="true">Selected</string>
@@ -142,8 +154,11 @@
     <string name="backup_and_restore">Backup and restore</string>
     <string name="backup">Backup</string>
     <string name="backup_desc">Backup all stats and settings</string>
+    <string name="backup_failed">Backup failed. Please choose another folder and try again.</string>
     <string name="restore">Restore</string>
     <string name="restore_desc">Restore stats and settings</string>
+    <string name="restore_failed">Restore failed. Your existing data was kept safe.</string>
+    <string name="restore_failed_invalid_file">Restore failed: the selected file is not a valid backup database. Your existing data was kept safe.</string>
     <string name="backup_dialog_desc">Your stats and settings will be saved to a file in your chosen folder. You can restore this data later in %1$s.</string>
     <string name="restore_dialog_desc">Your stats and settings will be restored from the chosen backup file. The app will need to be restarted when the restore is complete. &lt;b>All existing data will be erased, and this cannot be undone.&lt;/b></string>
     <string name="choose_folder">Choose folder</string>

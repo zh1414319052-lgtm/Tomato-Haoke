@@ -149,7 +149,7 @@ fun HeatmapWithWeekLabels(
                 if (it == null) {
                     Spacer(Modifier.size(size))
                 } else {
-                    val sum = remember { it.totalFocusTime() }
+                    val sum = remember(it) { it.totalFocusTime() }
 
                     val shape = remember(data, index) {
                         val top = data.getOrNull(index - 1) != null && index % 7 != 0
@@ -171,8 +171,10 @@ fun HeatmapWithWeekLabels(
                         Modifier
                             .size(size)
                             .background(
-                                if (sum > 0)
-                                    colorScheme.primary.copy(0.4f + (0.6f * sum / maxValue))
+                                if (sum > 0L && maxValue > 0L)
+                                    colorScheme.primary.copy(
+                                        (0.4f + (0.6f * sum / maxValue)).coerceIn(0.4f, 1f)
+                                    )
                                 else colorScheme.surfaceVariant,
                                 if (!isTooltipVisible) shape else CircleShape
                             )

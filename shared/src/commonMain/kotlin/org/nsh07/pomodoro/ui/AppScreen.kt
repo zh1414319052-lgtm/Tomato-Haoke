@@ -117,7 +117,6 @@ import tomato.shared.generated.resources.timer_outlined
 @Composable
 fun AppScreen(
     isAODEnabled: Boolean,
-    setTimerFrequency: (Float) -> Unit,
     modifier: Modifier = Modifier,
     flavorUI: FlavorUI = koinInject(),
     timerViewModel: TimerViewModel = koinViewModel(),
@@ -171,11 +170,6 @@ fun AppScreen(
         LocalIsPlus provides isPlus,
         LocalSetShowPaywall provides setShowPaywall
     ) {
-        if (uiState.alarmRinging)
-            AlarmDialog {
-                timerViewModel.onAction(TimerAction.StopAlarm)
-            }
-
         Scaffold(
             contentWindowInsets = LocalContentWindowInsets.current(),
             bottomBar = {
@@ -374,7 +368,6 @@ fun AppScreen(
                                 timerState = uiState,
                                 secureAod = settingsState.secureAod,
                                 progress = { progress },
-                                setTimerFrequency = setTimerFrequency,
                                 modifier = if (isAODEnabled) Modifier
                                     .clickable(
                                         interactionSource = aodInteractionSource,
@@ -398,6 +391,16 @@ fun AppScreen(
                         }
                     }
                 )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = uiState.alarmRinging,
+            enter = fadeIn(motionScheme.defaultEffectsSpec()) + slideInVertically(motionScheme.slowSpatialSpec()) { -it },
+            exit = fadeOut(motionScheme.defaultEffectsSpec()) + slideOutVertically(motionScheme.slowSpatialSpec()) { -it }
+        ) {
+            AlarmDialog {
+                timerViewModel.onAction(TimerAction.StopAlarm)
             }
         }
 

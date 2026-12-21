@@ -60,9 +60,15 @@ fun mergePaddingValues(
 expect fun AodSystemBarsHandler(
     density: Density,
     windowInfo: WindowInfo,
-    secureAod: Boolean,
-    setTimerFrequency: (Float) -> Unit
+    secureAod: Boolean
 )
+
+/**
+ * Opens an external URL in the system default external browser (never embedded WebView),
+ * gracefully reporting failure if no handler is installed on the device.
+ */
+@Composable
+expect fun rememberOpenExternalUrlCallback(): (String) -> Unit
 
 /**
  * Returns and remembers a lambda that requests the system for the DND permission

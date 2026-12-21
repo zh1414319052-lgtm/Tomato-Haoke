@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Nishant Mishra
+  ~ Copyright (c) 2026 Haoke Tools Community Contributors
+  ~
+  ~ This file is part of Tomato - a minimalist pomodoro timer for Android.
+  -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="zh-CN" />
+</locale-config>

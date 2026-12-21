@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -51,10 +52,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import org.nsh07.pomodoro.data.InvalidBackupFileException
 import org.nsh07.pomodoro.ui.mergePaddingValues
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreState
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreViewModel
@@ -66,14 +69,18 @@ import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.PANE_MAX_WIDTH
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
 import org.nsh07.pomodoro.ui.theme.TomatoTheme
 import org.nsh07.pomodoro.ui.topBarWindowInsets
+import org.nsh07.pomodoro.utils.logError
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.arrow_back
 import tomato.shared.generated.resources.back
 import tomato.shared.generated.resources.backup
 import tomato.shared.generated.resources.backup_and_restore
 import tomato.shared.generated.resources.backup_desc
+import tomato.shared.generated.resources.backup_failed
 import tomato.shared.generated.resources.restore
 import tomato.shared.generated.resources.restore_desc
+import tomato.shared.generated.resources.restore_failed
+import tomato.shared.generated.resources.restore_failed_invalid_file
 import tomato.shared.generated.resources.settings
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -90,6 +97,11 @@ fun BackupRestoreScreen(
     var showDialog by remember { mutableIntStateOf(0) }
 
     var backupState by remember { mutableStateOf(BackupRestoreState.CHOOSE_FILE) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val backupFailedText = stringResource(Res.string.backup_failed)
+    val restoreFailedText = stringResource(Res.string.restore_failed)
+    val restoreInvalidFileText = stringResource(Res.string.restore_failed_invalid_file)
 
     val widthExpanded = currentWindowAdaptiveInfoV2()
         .windowSizeClass
@@ -97,31 +109,69 @@ fun BackupRestoreScreen(
 
     if (showDialog == 1) BackupBottomSheet(
         backupState = backupState,
-        onDismissRequest = { showDialog = 0 },
+        errorMessage = errorMessage,
+        onDismissRequest = {
+            errorMessage = null
+            backupState = BackupRestoreState.CHOOSE_FILE
+            showDialog = 0
+        },
         onStartBackup = {
             scope.launch {
+                errorMessage = null
                 backupState = BackupRestoreState.LOADING
-                viewModel.performBackup(it)
-                backupState = BackupRestoreState.DONE
+                try {
+                    viewModel.performBackup(it)
+                    backupState = BackupRestoreState.DONE
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logError("BackupRestore", "Backup failed: ${e.message}")
+                    errorMessage = backupFailedText
+                    backupState = BackupRestoreState.ERROR
+                }
             }
         },
-        resetBackupState = { backupState = BackupRestoreState.CHOOSE_FILE }
+        resetBackupState = {
+            errorMessage = null
+            backupState = BackupRestoreState.CHOOSE_FILE
+        }
     )
     else if (showDialog == 2) RestoreBottomSheet(
         restoreState = backupState,
+        errorMessage = errorMessage,
         onDismissRequest = if (backupState == BackupRestoreState.DONE)
             viewModel::restartApp
         else {
-            { showDialog = 0 }
+            {
+                errorMessage = null
+                backupState = BackupRestoreState.CHOOSE_FILE
+                showDialog = 0
+            }
         },
         onStartRestore = {
             scope.launch {
+                errorMessage = null
                 backupState = BackupRestoreState.LOADING
-                viewModel.performRestore(it)
-                backupState = BackupRestoreState.DONE
+                try {
+                    viewModel.performRestore(it)
+                    backupState = BackupRestoreState.DONE
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: InvalidBackupFileException) {
+                    logError("BackupRestore", "Invalid backup file: ${e.message}")
+                    errorMessage = restoreInvalidFileText
+                    backupState = BackupRestoreState.ERROR
+                } catch (e: Exception) {
+                    logError("BackupRestore", "Restore failed: ${e.message}")
+                    errorMessage = restoreFailedText
+                    backupState = BackupRestoreState.ERROR
+                }
             }
         },
-        resetRestoreState = { backupState = BackupRestoreState.CHOOSE_FILE }
+        resetRestoreState = {
+            errorMessage = null
+            backupState = BackupRestoreState.CHOOSE_FILE
+        }
     )
 
     val barColors = if (widthExpanded) detailPaneTopBarColors
@@ -184,7 +234,11 @@ fun BackupRestoreScreen(
 
                 item {
                     SegmentedListItem(
-                        onClick = { showDialog = 1 },
+                        onClick = {
+                            errorMessage = null
+                            backupState = BackupRestoreState.CHOOSE_FILE
+                            showDialog = 1
+                        },
                         content = { Text(stringResource(Res.string.backup)) },
                         supportingContent = { Text(stringResource(Res.string.backup_desc)) },
                         leadingContent = { Icon(painterResource(Res.drawable.backup), null) },
@@ -195,7 +249,11 @@ fun BackupRestoreScreen(
                 }
                 item {
                     SegmentedListItem(
-                        onClick = { showDialog = 2 },
+                        onClick = {
+                            errorMessage = null
+                            backupState = BackupRestoreState.CHOOSE_FILE
+                            showDialog = 2
+                        },
                         content = { Text(stringResource(Res.string.restore)) },
                         supportingContent = { Text(stringResource(Res.string.restore_desc)) },
                         leadingContent = { Icon(painterResource(Res.drawable.restore), null) },

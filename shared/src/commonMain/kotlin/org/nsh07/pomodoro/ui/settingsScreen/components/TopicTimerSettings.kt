@@ -427,7 +427,8 @@ fun TopicTimerProperties(
                         index + 1,
                         switchItems.size + 1
                     ),
-                    colors = listItemColors
+                    colors = listItemColors,
+                    enabled = item.enabled
                 )
             }
 

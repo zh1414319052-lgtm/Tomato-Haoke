@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2025-2026 Nishant Mishra
+  ~ Copyright (c) 2026 Haoke Tools Community Contributors
+  ~
+  ~ This file is part of Tomato - a minimalist pomodoro timer for Android.
+  ~
+  ~ Tomato is free software: you can redistribute it and/or modify it under the terms of the GNU
+  ~ General Public License as published by the Free Software Foundation, either version 3 of the
+  ~ License, or (at your option) any later version.
+  ~
+  ~ Tomato is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
+  ~ the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+  ~ Public License for more details.
+  ~
+  ~ You should have received a copy of the GNU General Public License along with Tomato.
+  ~ If not, see <https://www.gnu.org/licenses/>.
+  -->
+
+<resources>
+    <string name="about">关于</string>
+    <string name="alarm">提醒与响铃</string>
+    <string name="alarm_desc">计时结束时播放铃声</string>
+    <string name="alarm_sound">铃声</string>
+    <string name="alarm_sound_silent">静音</string>
+    <string name="always_on_display">息屏显示</string>
+    <string name="always_on_display_desc">在计时页面点击空白处切换至息屏显示模式</string>
+    <string name="app_name">番茄极简计时器</string>
+    <string name="app_name_plus">番茄极简计时器+</string>
+    <string name="appearance">外观</string>
+    <string name="auto_start_next_timer">自动开始下一时段</string>
+    <string name="auto_start_next_timer_desc">停止响铃后自动开始下一个计时器</string>
+    <string name="back">返回</string>
+    <string name="black_theme">纯黑主题</string>
+    <string name="black_theme_desc">在深色模式下使用纯黑背景</string>
+    <string name="bmc">BuyMeACoffee</string>
+    <string name="bmc_desc">通过小额捐赠支持原作者</string>
+    <string name="break_">休息</string>
+    <string name="choose_color_scheme">选择配色方案</string>
+    <string name="choose_language">选择语言</string>
+    <string name="choose_theme">选择主题</string>
+    <string name="color">颜色</string>
+    <string name="color_scheme">配色方案</string>
+    <string name="completed">已完成</string>
+    <string name="dark">深色</string>
+    <string name="default_name">默认</string>
+    <string name="developer">原作者</string>
+    <string name="dnd">勿扰模式</string>
+    <string name="dnd_desc">运行专注计时器时自动开启勿扰模式</string>
+    <string name="dnd_permission_message">请为「%1$s」开启勿扰权限</string>
+    <string name="duration">持续时间</string>
+    <string name="durations">时长</string>
+    <string name="dynamic">动态</string>
+    <string name="dynamic_color">动态配色</string>
+    <string name="dynamic_color_desc">从系统壁纸中提取主题配色</string>
+    <string name="exit">退出</string>
+    <string name="external_link_open_failed">当前设备无法打开此链接</string>
+    <string name="focus">专注</string>
+    <string name="focus_break_ratio">专注与休息比例</string>
+    <string name="focus_breakdown">时段分布</string>
+    <string name="focus_breakdown_desc">一天中不同时段的平均专注时长</string>
+    <string name="focus_history">专注历史</string>
+    <string name="focus_history_calendar">专注历史日历</string>
+    <string name="focus_history_calendar_desc">过去一个月的专注记录。上月日期以不同颜色标示，点击日期可查看详情。</string>
+    <string name="focus_history_desc">过去一周每天的专注分布。点击单日图表可查看详情。</string>
+    <string name="focus_history_heatmap">专注历史热力图</string>
+    <string name="focus_history_heatmap_desc">过去一年的专注记录。颜色越深代表专注时长越长，按月份分组，点击日期可查看详情。</string>
+    <string name="focus_per_day_avg">日均专注时长</string>
+    <string name="gap">间隔</string>
+    <string name="get_plus">获取 Tomato+</string>
+    <string name="haoke_community_edition_notice">基于 Tomato 开源项目（Nishant Mishra）的社区体验优化版本</string>
+    <string name="haoke_tools">浩科工具站</string>
+    <string name="haoke_tools_desc">访问 haoke.org 获取更多实用工具与更新</string>
+    <string name="help_with_translation">协助翻译 Tomato</string>
+    <string name="help_with_translation_desc">参与上游 Tomato 的多语言翻译</string>
+    <string name="history_widget_desc">查看过去几天的专注时长图表，显示天数随小组件尺寸自动调整。</string>
+    <string name="hours_and_minutes_format">%1$d 小时 %2$d 分钟</string>
+    <string name="hours_format">%1$d 小时</string>
+    <string name="language">语言</string>
+    <string name="language_english">English</string>
+    <string name="language_simplified_chinese">简体中文</string>
+    <string name="last_month">本月</string>
+    <string name="last_week">本周</string>
+    <string name="last_year">今年</string>
+    <string name="less">少</string>
+    <string name="license">开源许可证</string>
+    <string name="lifetime">累计统计</string>
+    <string name="light">浅色</string>
+    <string name="long_break">长休息</string>
+    <string name="media_volume_for_alarm">耳机模式</string>
+    <string name="media_volume_for_alarm_desc">优先通过耳机播放；若未连接耳机，则以媒体音量从扬声器播放铃声。</string>
+    <string name="min_remaining_notification">剩余 %1$s 分钟</string>
+    <string name="minutes_format">%1$d 分钟</string>
+    <string name="more">多</string>
+    <string name="more_info">更多信息</string>
+    <string name="now_bar">实时活动栏</string>
+    <string name="ok">确定</string>
+    <string name="open_tomato">打开番茄极简计时器</string>
+    <string name="quit_tomato">退出番茄极简计时器</string>
+    <string name="pause">暂停</string>
+    <string name="paused">已暂停</string>
+    <string name="play">开始</string>
+    <string name="pomodoro_info">一个「小节」由多段专注、短休息以及最后一次长休息组成，每小节的最后一段休息始终为长休息。</string>
+    <string name="rate_on_google_play">在 Google Play 上评价</string>
+    <string name="rate_on_google_play_desc">喜欢这款应用？欢迎留下评价！</string>
+    <string name="reset_data">重置统计数据</string>
+    <string name="reset_data_dialog_text">所有已保存的专注与休息统计将被永久删除，此操作无法撤销。</string>
+    <string name="reset_data_dialog_title">确定重置全部统计数据？</string>
+    <string name="restart">重置</string>
+    <string name="retry">重试</string>
+    <string name="ringtone_picker_unavailable">当前设备未提供系统铃声选择器</string>
+    <string name="secure_aod">安全息屏显示</string>
+    <string name="secure_aod_desc">超时后自动锁定设备，同时保持息屏显示界面可见</string>
+    <string name="selected">已选中</string>
+    <string name="session_length">小节轮数</string>
+    <string name="session_length_desc">每小节包含的专注段数：%1$d</string>
+    <string name="session_only_progress">简化进度显示</string>
+    <string name="session_only_progress_desc">在通知中仅显示当前时段进度，而不展示整个小节分段进度</string>
+    <string name="settings">设置</string>
+    <string name="shape">图形</string>
+    <string name="short_break">短休息</string>
+    <string name="show_chart">显示图表</string>
+    <string name="skip">跳过</string>
+    <string name="skip_to_next">跳至下一时段</string>
+    <string name="sound">声音</string>
+    <string name="start">开始</string>
+    <string name="start_next">开始下一时段</string>
+    <string name="stats">统计</string>
+    <string name="stop">暂停</string>
+    <string name="stop_alarm">停止响铃</string>
+    <string name="stop_alarm_dialog_text">当前计时已完成，轻触屏幕任意位置即可停止响铃。</string>
+    <string name="stop_alarm_question">停止响铃？</string>
+    <string name="system_default">跟随系统</string>
+    <string name="theme">外观模式</string>
+    <string name="timer">计时器</string>
+    <string name="timer_progress">计时器进度</string>
+    <string name="timer_reset_message">计时器已重置</string>
+    <string name="timer_session_count">第 %1$d / %2$d 轮</string>
+    <string name="timer_settings_reset_info">请先重置计时器再修改此设置</string>
+    <string name="today">今日</string>
+    <string name="today_widget_desc">今日专注统计</string>
+    <string name="tomato_foss">Tomato FOSS</string>
+    <string name="tomato_foss_desc">此开源版本已完整解锁全部功能。如果本软件对您有帮助，欢迎在 %1$s 支持原作者。</string>
+    <string name="tomato_plus_desc">使用 Tomato+ 解锁更多自定义项</string>
+    <string name="total">累计</string>
+    <string name="undo">撤销</string>
+    <string name="up_next">接下来</string>
+    <string name="up_next_notification">接下来：%1$s（%2$s）</string>
+    <string name="vibrate">振动</string>
+    <string name="vibrate_desc">计时结束时振动提醒</string>
+    <string name="vibration_strength">振动强度</string>
+    <string name="daily_focus_goal">每日专注目标</string>
+    <string name="milliseconds_format">%1$d 毫秒</string>
+    <string name="backup_and_restore">备份与恢复</string>
+    <string name="backup">备份</string>
+    <string name="backup_desc">备份所有统计数据与设置</string>
+    <string name="backup_failed">备份失败，请更换可写文件夹后重试。</string>
+    <string name="restore">恢复</string>
+    <string name="restore_desc">从备份文件恢复统计数据与设置</string>
+    <string name="restore_failed">恢复失败，原有数据已完整保留。</string>
+    <string name="restore_failed_invalid_file">恢复失败：所选文件不是有效的备份数据库，原有数据已完整保留。</string>
+    <string name="backup_dialog_desc">您的统计数据与设置将保存为备份文件到所选文件夹。后续可在 %1$s 中恢复数据。</string>
+    <string name="restore_dialog_desc">将从所选备份文件恢复统计数据与设置，完成后需重启应用。&lt;b>现有数据将被替换，且无法撤销。&lt;/b></string>
+    <string name="choose_folder">选择文件夹</string>
+    <string name="choose_file">选择文件</string>
+    <string name="restart_app">重启应用</string>
+    <string name="vibration_pattern">振动模式</string>
+    <string name="infinite">无限</string>
+    <string name="infinite_focus">无限专注</string>
+    <string name="settings_infinite_focus_tip">长按计时器数字即可开启或关闭无限专注模式</string>
+    <string name="cancel">取消</string>
+    <string name="advanced">高级</string>
+    <string name="topics">主题</string>
+    <string name="create_new_topic">新建主题</string>
+    <string name="topic_settings">主题设置</string>
+    <string name="topic_name">名称</string>
+    <string name="topic_name_taken">同名主题已存在</string>
+    <string name="topic_name_empty">主题名称不能为空</string>
+    <string name="add_topic">添加主题</string>
+    <string name="next">下一步</string>
+    <string name="delete_topic">删除主题</string>
+    <string name="delete_topic_and_stats">删除主题及统计数据</string>
+    <string name="delete_topic_dialog_title">删除主题？</string>
+    <string name="delete_topic_dialog_text">此操作无法撤销。该主题关联的统计数据将合并至默认主题（%1$s），您也可以选择一并删除关联统计。</string>
+    <string name="edit_topic">编辑主题</string>
+    <string name="edit_topic_desc">名称、颜色与图形</string>
+    <string name="topic_summary_format">%1$s / %2$s / %3$s · %4$d 轮</string>
+    <string name="red">红色</string>
+    <string name="rose">玫瑰红</string>
+    <string name="purple">紫色</string>
+    <string name="indigo">靛蓝</string>
+    <string name="blue">蓝色</string>
+    <string name="cyan">青色</string>
+    <string name="teal">蓝绿</string>
+    <string name="green">绿色</string>
+    <string name="chartreuse">黄绿</string>
+    <string name="yellow">黄色</string>
+    <string name="orange">橙色</string>
+</resources>

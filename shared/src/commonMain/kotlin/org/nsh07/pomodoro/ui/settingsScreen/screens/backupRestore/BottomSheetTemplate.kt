@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -60,17 +61,20 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.ui.performConfirm
+import org.nsh07.pomodoro.ui.performReject
 import org.nsh07.pomodoro.ui.settingsScreen.screens.backupRestore.viewModel.BackupRestoreState
 import org.nsh07.pomodoro.ui.theme.LocalAppFonts
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.cancel
 import tomato.shared.generated.resources.check
+import tomato.shared.generated.resources.clear
 import tomato.shared.generated.resources.folder
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BackupBottomSheetTemplate(
     backupState: BackupRestoreState,
+    errorMessage: String?,
     onDismissRequest: () -> Unit,
     onStartAction: (PlatformFile) -> Unit,
     resetBackupState: () -> Unit,
@@ -85,14 +89,19 @@ fun BackupBottomSheetTemplate(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
-    // The backup or restore finished while the user was waiting on the sheet.
+    // Provide tactile feedback when the operation succeeds or fails.
     LaunchedEffect(backupState) {
-        if (backupState == BackupRestoreState.DONE) haptic.performConfirm()
+        when (backupState) {
+            BackupRestoreState.DONE -> haptic.performConfirm()
+            BackupRestoreState.ERROR -> haptic.performReject()
+            else -> Unit
+        }
     }
 
     val animatedBgColor by animateColorAsState(
         targetValue = when (backupState) {
             BackupRestoreState.DONE -> colorScheme.primaryContainer
+            BackupRestoreState.ERROR -> colorScheme.errorContainer
             else -> colorScheme.surfaceBright
         },
         label = "backupBackground"
@@ -136,7 +145,7 @@ fun BackupBottomSheetTemplate(
                     .clip(RoundedCornerShape(40.dp))
                     .clickable(
                         onClick = { scope.launch { openPicker() } },
-                        enabled = backupState == BackupRestoreState.CHOOSE_FILE
+                        enabled = backupState == BackupRestoreState.CHOOSE_FILE || backupState == BackupRestoreState.ERROR
                     )
                     .drawBehind { drawRect(animatedBgColor) }
                     .padding(16.dp)
@@ -176,6 +185,21 @@ fun BackupBottomSheetTemplate(
                                     modifier = Modifier.size(28.dp)
                                 )
                             }
+
+                        BackupRestoreState.ERROR ->
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .background(colorScheme.error, shapes.extraLarge)
+                                    .size(48.dp)
+                            ) {
+                                Icon(
+                                    painterResource(Res.drawable.clear),
+                                    null,
+                                    tint = colorScheme.onError,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                     }
                 }
 
@@ -183,8 +207,18 @@ fun BackupBottomSheetTemplate(
                     selectedFile?.name
                         ?: buttonText,
                     style = typography.bodyMedium,
-                    color = colorScheme.onSurfaceVariant,
+                    color = if (backupState == BackupRestoreState.ERROR) colorScheme.onErrorContainer
+                    else colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            if (backupState == BackupRestoreState.ERROR && !errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage,
+                    style = typography.bodySmall,
+                    color = colorScheme.error,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 

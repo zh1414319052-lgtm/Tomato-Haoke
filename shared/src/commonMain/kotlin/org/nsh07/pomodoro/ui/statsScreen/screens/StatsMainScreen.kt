@@ -202,7 +202,7 @@ fun SharedTransitionScope.StatsMainScreen(
                                 color = colorScheme.onPrimaryContainer
                             )
                             Text(
-                                remember(todayStat) {
+                                remember(todayStat, hoursMinutesFormat) {
                                     millisecondsToHoursMinutes(
                                         todayStat?.totalFocusTime() ?: 0,
                                         hoursMinutesFormat
@@ -231,7 +231,7 @@ fun SharedTransitionScope.StatsMainScreen(
                                 color = colorScheme.onTertiaryContainer
                             )
                             Text(
-                                remember(todayStat) {
+                                remember(todayStat, hoursMinutesFormat) {
                                     millisecondsToHoursMinutes(
                                         todayStat?.breakTime ?: 0,
                                         hoursMinutesFormat
@@ -330,7 +330,8 @@ fun SharedTransitionScope.StatsMainScreen(
                             minutesFormat = minutesFormat,
                             xValueFormatter = remember(lastWeekSummaryChartXLabelKey) {
                                 CartesianValueFormatter { context, x, _ ->
-                                    context.model.extraStore[lastWeekSummaryChartXLabelKey][x.toInt()]
+                                    context.model.extraStore.getOrNull(lastWeekSummaryChartXLabelKey)
+                                        ?.getOrElse(x.toInt()) { "" } ?: ""
                                 }
                             },
                             goal = goal,
@@ -437,7 +438,8 @@ fun SharedTransitionScope.StatsMainScreen(
                             thickness = 8.dp,
                             xValueFormatter = remember(lastMonthSummaryChartXLabelKey) {
                                 CartesianValueFormatter { context, x, _ ->
-                                    context.model.extraStore[lastMonthSummaryChartXLabelKey][x.toInt()]
+                                    context.model.extraStore.getOrNull(lastMonthSummaryChartXLabelKey)
+                                        ?.getOrElse(x.toInt()) { "" } ?: ""
                                 }
                             },
                             goal = goal,
@@ -543,7 +545,8 @@ fun SharedTransitionScope.StatsMainScreen(
                             minutesFormat = minutesFormat,
                             xValueFormatter = remember(lastYearSummaryChartXLabelKey) {
                                 CartesianValueFormatter { context, x, _ ->
-                                    context.model.extraStore[lastYearSummaryChartXLabelKey][x.toInt()]
+                                    context.model.extraStore.getOrNull(lastYearSummaryChartXLabelKey)
+                                        ?.getOrElse(x.toInt()) { "" } ?: ""
                                 }
                             },
                             goal = goal,
@@ -590,7 +593,7 @@ fun SharedTransitionScope.StatsMainScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            remember(allTimeTotalFocus) {
+                            remember(allTimeTotalFocus, hoursMinutesFormat) {
                                 millisecondsToHoursMinutes(
                                     allTimeTotalFocus ?: 0L,
                                     hoursMinutesFormat

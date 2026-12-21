@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2026 Nishant Mishra
+ * Copyright (c) 2026 Haoke Tools Community Contributors
  *
  * This file is part of Tomato - a minimalist pomodoro timer for Android.
  *
@@ -17,10 +18,7 @@
 
 package org.nsh07.pomodoro.ui.settingsScreen.components
 
-import android.app.LocaleConfig
-import android.app.LocaleManager
-import android.os.Build
-import android.os.LocaleList
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -53,11 +51,19 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.nsh07.pomodoro.ui.theme.CustomColors.listItemColors
 import org.nsh07.pomodoro.ui.theme.TomatoShapeDefaults.segmentedListItemShapes
+import org.nsh07.pomodoro.utils.AppLanguageManager
 import tomato.shared.generated.resources.Res
 import tomato.shared.generated.resources.check
 import tomato.shared.generated.resources.choose_language
+import tomato.shared.generated.resources.language_english
+import tomato.shared.generated.resources.language_simplified_chinese
 import tomato.shared.generated.resources.selected
 import tomato.shared.generated.resources.system_default
+
+private data class LanguageOption(
+    val overrideValue: String,
+    val label: String
+)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -66,35 +72,35 @@ actual fun LocaleBottomSheet(
     modifier: Modifier
 ) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
 
-    val currentLocales =
-        if (Build.VERSION.SDK_INT >= 33) {
-            context
-                .getSystemService(LocaleManager::class.java)
-                .applicationLocales
-        } else LocaleList.getEmptyLocaleList()
-
-    val supportedLocales = remember {
-        if (Build.VERSION.SDK_INT >= 33) {
-            LocaleConfig(context).supportedLocales
-        } else null
-    }
-    val supportedLocalesSize = supportedLocales?.size() ?: 0
-
-    val supportedLocalesList: List<AppLocale>? = remember {
-        if (supportedLocales != null) {
-            buildList {
-                for (i in 0 until supportedLocalesSize) {
-                    add(AppLocale(supportedLocales.get(i), supportedLocales.get(i).displayName))
-                }
-                sortWith(compareBy { it.name })
-            }
-        } else null
+    val currentOverride = remember(context) { AppLanguageManager.getOverride(context) }
+    val zhLabel = stringResource(Res.string.language_simplified_chinese)
+    val enLabel = stringResource(Res.string.language_english)
+    val explicitOptions = remember(zhLabel, enLabel) {
+        listOf(
+            LanguageOption(AppLanguageManager.OVERRIDE_ZH_CN, zhLabel),
+            LanguageOption(AppLanguageManager.OVERRIDE_EN, enLabel)
+        )
     }
 
     val bottomSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val listState = rememberLazyListState()
+
+    fun applySelection(newOverride: String) {
+        val prevLocale = AppLanguageManager.resolveEffectiveLocale(context)
+        scope
+            .launch { bottomSheetState.hide() }
+            .invokeOnCompletion {
+                AppLanguageManager.setOverride(context, newOverride)
+                val nextLocale = AppLanguageManager.resolveEffectiveLocale(context)
+                setShowSheet(false)
+                if (prevLocale != nextLocale) {
+                    activity?.recreate()
+                }
+            }
+    }
 
     ModalBottomSheet(
         onDismissRequest = { setShowSheet(false) },
@@ -107,79 +113,58 @@ actual fun LocaleBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(bottom = 16.dp)
             )
-            if (supportedLocalesList != null) {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    state = listState,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .clip(shapes.large)
-                ) {
-                    item {
-                        SegmentedListItem(
-                            onClick = {
-                                scope
-                                    .launch { bottomSheetState.hide() }
-                                    .invokeOnCompletion {
-                                        if (Build.VERSION.SDK_INT >= 33) {
-                                            context
-                                                .getSystemService(LocaleManager::class.java)
-                                                .applicationLocales = LocaleList()
-                                        }
-                                        setShowSheet(false)
-                                    }
-                            },
-                            content = {
-                                Text(stringResource(Res.string.system_default))
-                            },
-                            trailingContent = {
-                                if (currentLocales.isEmpty)
-                                    Icon(
-                                        painterResource(Res.drawable.check),
-                                        contentDescription = stringResource(Res.string.selected)
-                                    )
-                            },
-                            colors = listItemColors,
-                            selected = currentLocales.isEmpty,
-                            shapes = segmentedListItemShapes(0, 1)
-                        )
-                    }
-                    item {
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    itemsIndexed(
-                        supportedLocalesList,
-                        key = { _: Int, it: AppLocale -> it.name }
-                    ) { index, it ->
-                        val selected = !currentLocales.isEmpty && it.locale == currentLocales.get(0)
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                state = listState,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp)
+                    .clip(shapes.large)
+            ) {
+                item {
+                    val isSystem = currentOverride == AppLanguageManager.OVERRIDE_SYSTEM
+                    SegmentedListItem(
+                        onClick = { applySelection(AppLanguageManager.OVERRIDE_SYSTEM) },
+                        content = {
+                            Text(stringResource(Res.string.system_default))
+                        },
+                        trailingContent = {
+                            if (isSystem)
+                                Icon(
+                                    painterResource(Res.drawable.check),
+                                    tint = colorScheme.primary,
+                                    contentDescription = stringResource(Res.string.selected)
+                                )
+                        },
+                        colors = listItemColors,
+                        selected = isSystem,
+                        shapes = segmentedListItemShapes(0, 1)
+                    )
+                }
+                item {
+                    Spacer(Modifier.height(12.dp))
+                }
+                itemsIndexed(
+                    explicitOptions,
+                    key = { _: Int, it: LanguageOption -> it.overrideValue }
+                ) { index, option ->
+                    val selected = currentOverride == option.overrideValue
 
-                        SegmentedListItem(
-                            onClick = {
-                                scope
-                                    .launch { bottomSheetState.hide() }
-                                    .invokeOnCompletion { _ ->
-                                        if (Build.VERSION.SDK_INT >= 33) {
-                                            context.getSystemService(LocaleManager::class.java)
-                                                .applicationLocales =
-                                                LocaleList(it.locale)
-                                        }
-                                        setShowSheet(false)
-                                    }
-                            },
-                            content = { Text(it.name) },
-                            trailingContent = {
-                                if (selected)
-                                    Icon(
-                                        painterResource(Res.drawable.check),
-                                        tint = colorScheme.primary,
-                                        contentDescription = stringResource(Res.string.selected)
-                                    )
-                            },
-                            colors = listItemColors,
-                            selected = selected,
-                            shapes = segmentedListItemShapes(index, supportedLocalesSize)
-                        )
-                    }
+                    SegmentedListItem(
+                        onClick = { applySelection(option.overrideValue) },
+                        content = { Text(option.label) },
+                        trailingContent = {
+                            if (selected)
+                                Icon(
+                                    painterResource(Res.drawable.check),
+                                    tint = colorScheme.primary,
+                                    contentDescription = stringResource(Res.string.selected)
+                                )
+                        },
+                        colors = listItemColors,
+                        selected = selected,
+                        shapes = segmentedListItemShapes(index, explicitOptions.size)
+                    )
                 }
             }
         }

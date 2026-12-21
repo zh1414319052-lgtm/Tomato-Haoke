@@ -236,7 +236,8 @@ fun SharedTransitionScope.LastWeekScreen(
                         minutesFormat = minutesFormat,
                         xValueFormatter = remember(xLabelKey) {
                             CartesianValueFormatter { context, x, _ ->
-                                context.model.extraStore[xLabelKey][x.toInt()]
+                                context.model.extraStore.getOrNull(xLabelKey)
+                                    ?.getOrElse(x.toInt()) { "" } ?: ""
                             }
                         },
                         goal = goal,

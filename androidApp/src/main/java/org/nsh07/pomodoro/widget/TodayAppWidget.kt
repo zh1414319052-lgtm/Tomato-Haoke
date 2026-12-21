@@ -68,6 +68,7 @@ import org.nsh07.pomodoro.data.Stat
 import org.nsh07.pomodoro.data.StatRepository
 import org.nsh07.pomodoro.data.Topic
 import org.nsh07.pomodoro.ui.theme.lightScheme
+import org.nsh07.pomodoro.utils.AppLanguageManager
 import org.nsh07.pomodoro.utils.millisecondsToHoursMinutes
 import org.nsh07.pomodoro.utils.millisecondsToMinutes
 import org.nsh07.pomodoro.widget.TomatoWidgetSize.Height2
@@ -98,7 +99,7 @@ class TodayAppWidget : GlanceAppWidget(), KoinComponent {
 
     @Composable
     private fun Content(stat: Stat) {
-        val context = LocalContext.current
+        val context = AppLanguageManager.localizedContext(LocalContext.current)
         val size = LocalSize.current
         val scope = rememberCoroutineScope()
         Box(
